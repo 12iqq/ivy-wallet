@@ -9,6 +9,9 @@ package com.ivy.autocapture.parser
  */
 const val GoogleWalletPackage = "com.google.android.apps.walletnfcrel"
 
+/** Named groups for "AED 1,234.56" in bank patterns. */
+private const val AMT = """(?<currency>[A-Z]{3})\s*(?<amount>[\d,]+(?:\.\d+)?)"""
+
 @Suppress("MaxLineLength", "MaximumLineLength")
 object UaeBanks {
     val ADCB = BankProfile(
@@ -16,26 +19,122 @@ object UaeBanks {
         displayName = "ADCB",
         senders = listOf("ADCB", "ADCBAlerts", "com.adcb.bank"),
         patterns = listOf(
+            // "Credit Card XX1234 was used for AED45.00 on 06/10/2026 14:22:11 at Lotus Cinemas, Dubai-AE."
             // "Your Cr.Card XXX1234 was used for AED45.00 on 06/10/2026 14:22:11 at CARREFOUR,DUBAI-AE."
             MessagePattern(
                 regex = Regex(
-                    """(?i)Cr\.?\s*Card\s+[X*]*(?<last4>\d{4})\s+was used for\s+(?<currency>[A-Z]{3})\s*(?<amount>[\d,]+(?:\.\d+)?)""" +
-                        """.*?\bat\s+(?<merchant>[^,.]+)"""
+                    """(?i)(?:Cr\.?|Credit)\s*Card\s+(?:no\.?\s*)?[X*]*\s?(?<last4>\d{4})\s+was used for\s+$AMT""" +
+                        """.*?\bat\s+(?<merchant>.+?)(?=,|\s*-\s?AE\b|\.\s|\.?$)"""
                 ),
                 direction = Direction.Debit,
                 isCreditCard = true,
+            ),
+            // "AED350.00 debited from Acc/Cr.Card XXX1234 for SEWA on 11-03-2026 09:41:07 through ADCB Mobile App."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)$AMT\s+debited from Acc/Cr\.?\s*Card\s+[X*]*(?<last4>\d{4})\s+for\s+(?<merchant>.+?)\s+on\s+\d"""
+                ),
+                direction = Direction.Debit,
+                isCreditCard = true,
+            ),
+            // "An amount of AED52.00 has been reversed to your Credit Card XXX1234 on 15/03/2026 08:20:31 by Lotus Cinemas,Dubai-AE."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)amount of\s+$AMT\s+has been reversed to your (?:Cr\.?|Credit)\s*Card\s+[X*]*(?<last4>\d{4})""" +
+                        """.*?\bby\s+(?<merchant>.+?)(?=,|\s*-\s?AE\b|\.\s|\.?$)"""
+                ),
+                direction = Direction.Credit,
+                isCreditCard = true,
+            ),
+            // "Your payment of AED 1864.21 against Credit Card no. XXX1234 was received at 11:20 AM on 12/03/2026."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)payment of\s+$AMT\s+against (?:Cr\.?|Credit)\s*Card\s+(?:no\.?\s*)?[X*]*(?<last4>\d{4})\s+was received"""
+                ),
+                direction = Direction.Credit,
+                isCreditCard = true,
+                isTransfer = true,
             ),
         ),
     )
     val DIB = BankProfile(
         id = "dib",
         displayName = "Dubai Islamic Bank",
-        senders = listOf("DIB", "DIBAlerts", "DubaiIslamic", "ae.dib.mobile"),
+        senders = listOf("DIB", "DIBAlerts", "DIB-SMS", "DubaiIslamic", "ae.dib.mobile"),
+        patterns = listOf(
+            // "POS Purchase of AED: 31.00 from a/c no. 012-345-6789***-01 on 12-MAR-2025 13:05 from KFC MARINA. Available ..."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)Purchase of\s+(?<currency>[A-Z]{3}):?\s*(?<amount>[\d,]+(?:\.\d+)?)\s+from a/c no\.?\s*[\dX*\-]+""" +
+                        """\s+on\s+\S+\s+[\d:]+\s+from\s+(?<merchant>.+?)\.\s+Available"""
+                ),
+                direction = Direction.Debit,
+                isCreditCard = false,
+            ),
+            // paying a credit card: "AED 1,864.21 has been debited from A/C No. 012-345-678XXXX-01 for Card Payment."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)$AMT\s+has been debited from A/C No\.?\s*[\dX*\-]+\s+for\s+(?<merchant>Card Payment)"""
+                ),
+                direction = Direction.Debit,
+                isCreditCard = false,
+                isTransfer = true,
+            ),
+            // "AED 1,111.00 has been drawn from A/C No. 012-345-678XXXX-01 as OWN ACCOUNT TRNSFER."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)$AMT\s+has been drawn from A/C No\.?\s*[\dX*\-]+\s+as\s+(?<merchant>OWN ACCOUNT[^.]*)"""
+                ),
+                direction = Direction.Debit,
+                isCreditCard = false,
+                isTransfer = true,
+            ),
+            // "AED 350.00 has been drawn from A/C No. 012-345-678XXXX-01 as SEWA PAYMENT-001UPSW26070. Available ..."
+            // "AED 300.00 has been withdrawn from your A/C no. 012-345-6789***-01 on 09-MAR-2026 as ATM CASH WITHDRAWAL."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)$AMT\s+has been (?:drawn|withdrawn|debited) from (?:your )?A/C (?:No\.?)?\s*[\dX*\-]+""" +
+                        """(?:\s+on\s+\S+)?\s+(?:as|for)\s+(?<merchant>.+?)\.?\s+Available"""
+                ),
+                direction = Direction.Debit,
+                isCreditCard = false,
+            ),
+            // "AED 1,800.00 has been credited to your a/c 012-345-678XXXX-01 as CDM CASH DEPOSIT. Available ..."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)$AMT\s+has been credited to your a/c\s*[\dX*\-]+\s+as\s+(?<merchant>.+?)\.?\s+Available"""
+                ),
+                direction = Direction.Credit,
+                isCreditCard = false,
+            ),
+            // "Salary amount of AED  9,999.00 credited to your A/C no. 012-345-6789***-01 on 27-FEB-2026."
+            MessagePattern(
+                regex = Regex("""(?i)(?<merchant>Salary) amount of\s+$AMT\s+credited"""),
+                direction = Direction.Credit,
+                isCreditCard = false,
+            ),
+        ),
     )
     val EIB = BankProfile(
         id = "eib",
         displayName = "Emirates Islamic",
-        senders = listOf("EIB", "EmiratesIsl", "EmiratesIslamic", "EIBank", "ae.emiratesislamic"),
+        senders = listOf("EIB", "EI SMS", "EmiratesIsl", "EmiratesIslamic", "EIBank", "ae.emiratesislamic"),
+        patterns = listOf(
+            // "Credit Card Purchase\nCard Ending: : 1234\nAt: AMAZON RETAIL, Dubai\nAmount: AED 67.58\nDate: ..."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)Card Ending:\s*:?\s*(?<last4>\d{4})\s+At:\s*(?<merchant>.+?)\s+Amount:\s*$AMT"""
+                ),
+                direction = Direction.Debit,
+            ),
+            // "This is to confirm receipt of your payment of AED 960.82 towards your Credit Card starting with 512345"
+            MessagePattern(
+                regex = Regex("""(?i)receipt of your payment of\s+$AMT\s+towards your Credit Card"""),
+                direction = Direction.Credit,
+                isCreditCard = true,
+                isTransfer = true,
+            ),
+        ),
     )
     val ENBD = BankProfile(
         id = "enbd",
@@ -111,8 +210,38 @@ object UaeBanks {
         id = "tabby",
         displayName = "Tabby",
         senders = listOf("tabby", "Tabby", "ai.tabby.android"),
-        // installment reminders aren't new purchases
-        ignorePhrases = listOf("reminder", "upcoming payment", "due tomorrow", "due today"),
+        // Only Tabby Cash moves money in the account. Pay-later orders, reminders and requests
+        // to confirm aren't (the instalments show up on the card that pays them).
+        patternsOnly = true,
+        patterns = listOf(
+            // "You spent AED 23.65 at TAP*Keeta. Your available Tabby Cash balance is now AED 777.10."
+            MessagePattern(
+                regex = Regex("""(?i)You spent\s+$AMT\s+at\s+(?<merchant>.+?)\.\s+Your available"""),
+                direction = Direction.Debit,
+                isCreditCard = false,
+            ),
+            // a top-up: "AED 500 was added to your account using card ending 1234. Your new balance is AED 314.35."
+            MessagePattern(
+                regex = Regex("""(?i)$AMT\s+was added to your account using card ending\s+(?<other>\d{4})"""),
+                direction = Direction.Credit,
+                isCreditCard = false,
+                isTransfer = true,
+            ),
+            // "You received 473.53 AED from JOHN SMITH. Your new balance is AED 473.53."
+            MessagePattern(
+                regex = Regex(
+                    """(?i)You received\s+(?<amount>[\d,]+(?:\.\d+)?)\s*(?<currency>[A-Z]{3})\s+from\s+(?<merchant>.+?)\.\s+Your new balance"""
+                ),
+                direction = Direction.Credit,
+                isCreditCard = false,
+            ),
+            // "You sent AED 87.11 to JOHN SMITH. Your new balance is AED 473.84."
+            MessagePattern(
+                regex = Regex("""(?i)You sent\s+$AMT\s+to\s+(?<merchant>.+?)\.\s+Your new balance"""),
+                direction = Direction.Debit,
+                isCreditCard = false,
+            ),
+        ),
     )
     val TAMARA = BankProfile(
         id = "tamara",

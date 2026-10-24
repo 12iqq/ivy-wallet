@@ -7,8 +7,8 @@ class MerchantNamesTest {
 
     @Test
     fun `key recognises the same shop despite location and company type`() {
-        MerchantNames.key("GALADARI ICE CREAM CO LLC") shouldBe "galadari ice cream"
-        MerchantNames.key("Galadari Ice Cream - Dubai") shouldBe "galadari ice cream"
+        MerchantNames.key("SNOWFLAKE ICE CREAM CO LLC") shouldBe "snowflake ice cream"
+        MerchantNames.key("Snowflake Ice Cream - Dubai") shouldBe "snowflake ice cream"
         MerchantNames.key("CARREFOUR MOE DUBAI AE") shouldBe "carrefour moe"
         MerchantNames.key("CARREFOUR MOE ABU DHABI") shouldBe "carrefour moe"
     }
@@ -26,6 +26,36 @@ class MerchantNamesTest {
     }
 
     @Test
+    fun `key ignores the payment processor in front of the shop`() {
+        MerchantNames.key("TAP*Keeta") shouldBe "keeta"
+        MerchantNames.key("MYF*KEETA") shouldBe "keeta"
+        MerchantNames.key("WL *STEAM PURCHASE") shouldBe "steam purchase"
+        // a short name ending in * is the shop itself
+        MerchantNames.key("TABB*") shouldBe "tabb"
+    }
+
+    @Test
+    fun `same shop when one name is cut shorter`() {
+        MerchantNames.sameShop("emarat lakeside", "emarat lakeside stor") shouldBe true
+        MerchantNames.sameShop("emarat lakeside stor", "emarat lakeside") shouldBe true
+        MerchantNames.sameShop("keeta", "keeta") shouldBe true
+        MerchantNames.sameShop("amazon", "amazon now") shouldBe false
+        MerchantNames.sameShop("oryx center", "oryx hyper market") shouldBe false
+    }
+
+    @Test
+    fun `your own title names the shop`() {
+        MerchantNames.titleMatch("Oryx", MerchantNames.key("ORYX CENTER LLC")!!) shouldBe 5
+        (MerchantNames.titleMatch("Seaspice", MerchantNames.key("SEA SPICE RESTAURANT")!!) > 0) shouldBe true
+        MerchantNames.titleMatch("Keeta", MerchantNames.key("TAP*Keeta")!!) shouldBe 5
+        val amazonNow = MerchantNames.key("AMAZON NOW,DUBAI")!!
+        val amazonNowScore = MerchantNames.titleMatch("Amazon Now", amazonNow)
+        (amazonNowScore > MerchantNames.titleMatch("Amazon", amazonNow)) shouldBe true
+        MerchantNames.titleMatch("City Center", MerchantNames.key("HILL FARMS HPMKT LLC")!!) shouldBe 0
+        MerchantNames.titleMatch("Dad", MerchantNames.key("DADA STORE")!!) shouldBe 0
+    }
+
+    @Test
     fun `no key without latin letters`() {
         MerchantNames.key("١٢٣") shouldBe null
         MerchantNames.key(null) shouldBe null
@@ -34,11 +64,17 @@ class MerchantNamesTest {
 
     @Test
     fun `tidy makes a readable title`() {
-        MerchantNames.tidy("GALADARI ICE CREAM CO LLC") shouldBe "Galadari Ice Cream"
+        MerchantNames.tidy("SNOWFLAKE ICE CREAM CO LLC") shouldBe "Snowflake Ice Cream"
         MerchantNames.tidy("AMAZON NOW,DUBAI,AE") shouldBe "Amazon Now"
-        MerchantNames.tidy("BAB DIJAL CAFETERIA") shouldBe "Bab Dijal Cafeteria"
+        MerchantNames.tidy("BAB AL BAHAR CAFETERIA") shouldBe "Bab Al Bahar Cafeteria"
         MerchantNames.tidy("BASKIN-ROBBINS DUBAI MALL") shouldBe "Baskin-Robbins Dubai Mall"
         MerchantNames.tidy("ENOC 1023") shouldBe "Enoc"
+    }
+
+    @Test
+    fun `tidy drops the payment processor`() {
+        MerchantNames.tidy("TAP*Keeta") shouldBe "Keeta"
+        MerchantNames.tidy("MYF*KEETA") shouldBe "Keeta"
     }
 
     @Test
