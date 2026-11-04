@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.ivy.data.model.CardStatement
 import com.ivy.data.model.CreditCardCycle
 import com.ivy.data.model.CreditCardDetails
+import com.ivy.data.model.MissedPayment
 import com.ivy.design.l0_system.UI
 import com.ivy.design.l0_system.style
 import com.ivy.legacy.utils.format
@@ -118,8 +119,8 @@ fun CreditCardInfo(
 /** What not paying the statement, or paying only its minimum, would add: a quiet estimate. */
 @Composable
 private fun MissedPaymentNote(due: CardStatement.Due, currency: String) {
-    val notPaid = due.ifNotPaid()?.let { "${it.format(currency)} $currency" } ?: return
-    val minimumOnly = due.ifMinimumPaid()?.let { "${it.format(currency)} $currency" }
+    val notPaid = MissedPayment.ifNotPaid(due)?.let { "${it.format(currency)} $currency" } ?: return
+    val minimumOnly = MissedPayment.ifMinimumPaid(due)?.let { "${it.format(currency)} $currency" }
     Text(
         modifier = Modifier.padding(top = 2.dp),
         text = if (minimumOnly != null) {
