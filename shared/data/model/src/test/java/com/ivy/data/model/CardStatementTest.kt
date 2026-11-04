@@ -49,8 +49,8 @@ class CardStatementTest {
         val statement = CardStatement.Due(2_526.51, due, terms)
 
         // the late fee, and a month's interest on the statement
-        statement.ifNotPaid()!! shouldBe (241.50 + 2_526.51 * 0.0369 plusOrMinus 0.001)
-        statement.ifMinimumPaid()!! shouldBe (2_526.51 * 0.0369 plusOrMinus 0.001)
+        MissedPayment.ifNotPaid(statement)!! shouldBe (241.50 + 2_526.51 * 0.0369 plusOrMinus 0.001)
+        MissedPayment.ifMinimumPaid(statement)!! shouldBe (2_526.51 * 0.0369 plusOrMinus 0.001)
     }
 
     @Test
@@ -58,17 +58,17 @@ class CardStatementTest {
         val terms = CardBillTerms(total = 548.52, minimum = 100.0, lateFee = 131.25, monthlyRatePercent = 3.69)
         val statement = CardStatement.Due(left = 448.52, dueDate = due, terms = terms)
 
-        statement.ifNotPaid()!! shouldBe (448.52 * 0.0369 plusOrMinus 0.001)
-        statement.ifMinimumPaid() shouldBe null
+        MissedPayment.ifNotPaid(statement)!! shouldBe (448.52 * 0.0369 plusOrMinus 0.001)
+        MissedPayment.ifMinimumPaid(statement) shouldBe null
     }
 
     @Test
     fun `with only the late fee known, or nothing`() {
         val feeOnly = CardBillTerms(total = 80.0, minimum = null, lateFee = 241.50, monthlyRatePercent = null)
 
-        CardStatement.Due(80.0, due, feeOnly).ifNotPaid() shouldBe 241.50
-        CardStatement.Due(80.0, due, feeOnly).ifMinimumPaid() shouldBe null
-        CardStatement.Due(80.0, due, terms = null).ifNotPaid() shouldBe null
+        MissedPayment.ifNotPaid(CardStatement.Due(80.0, due, feeOnly)) shouldBe 241.50
+        MissedPayment.ifMinimumPaid(CardStatement.Due(80.0, due, feeOnly)) shouldBe null
+        MissedPayment.ifNotPaid(CardStatement.Due(80.0, due, terms = null)) shouldBe null
     }
 
     @Test
