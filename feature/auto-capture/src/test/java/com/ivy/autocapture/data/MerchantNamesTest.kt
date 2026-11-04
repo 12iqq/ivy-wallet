@@ -6,6 +6,20 @@ import org.junit.Test
 class MerchantNamesTest {
 
     @Test
+    fun `shops of a chain share a distinctive first word`() {
+        val terhab = MerchantNames.key("EMARAT 7225 AL TERHAB, SHARJAH")!!
+        val atrium = MerchantNames.key("Emarat - Atrium C-Stor, Dubai")!!
+
+        MerchantNames.sameChain(terhab, atrium) shouldBe true
+        MerchantNames.sameShop(terhab, atrium) shouldBe false
+        // unrelated shops that only start alike
+        val post = MerchantNames.key("EMIRATES POST")!!
+        val transport = MerchantNames.key("EMIRATES TRANSPORT")!!
+        MerchantNames.sameChain(post, transport) shouldBe false
+        MerchantNames.sameChain(MerchantNames.key("AL MAYA")!!, MerchantNames.key("AL MADINA")!!) shouldBe false
+    }
+
+    @Test
     fun `key recognises the same shop despite location and company type`() {
         MerchantNames.key("GALADARI ICE CREAM CO LLC") shouldBe "galadari ice cream"
         MerchantNames.key("Galadari Ice Cream - Dubai") shouldBe "galadari ice cream"

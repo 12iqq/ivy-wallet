@@ -20,9 +20,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 
+/** A category to pick on a notification, when auto-add isn't sure which it is. */
+@Suppress("DataClassTypedIDs")
+data class CategoryChoice(val categoryId: UUID, val name: String)
+
 /**
  * Auto-add's notifications. A transaction gets a notification of its own with an "Add note"
- * reply, for what the bank's text can't say (the film, what was ordered).
+ * reply, for what the bank's text can't say (the film, what was ordered), and when its
+ * category could be either of two, a button for each.
  */
 class CaptureNotifications @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -30,8 +35,8 @@ class CaptureNotifications @Inject constructor(
     private val appStarter: AppStarter,
     private val sharedPrefs: SharedPrefs,
 ) {
-    /** A transaction waiting for review. */
-    fun waiting(captured: CapturedTransactionEntity) {
+    /** A transaction waiting for review; [choices] when its category could be either. */
+    fun waiting(captured: CapturedTransactionEntity, choices: List<CategoryChoice> = emptyList()) {
         if (!enabled()) return
         val notification = base(
             title = context.getString(R.string.new_bank_transaction),
@@ -40,21 +45,35 @@ class CaptureNotifications @Inject constructor(
                 captured.currency,
                 captured.amount.format(captured.currency),
                 place(captured)
-            ),
+            ) + question(choices),
             openReview = true,
         )
-        if (captured.type != TransactionType.TRANSFER) notification.addAction(noteAction(captured.id))
+        if (captured.type != TransactionType.TRANSFER) {
+            notification.addAction(noteAction(captured.id))
+            choiceActions(captured.id, choices).forEach(notification::addAction)
+        }
         notificationService.showNotification(notification, notificationId(captured.id))
     }
 
-    /** A transaction added right away ("Add without review"), named [title]. */
-    fun added(captured: CapturedTransactionEntity, title: String?) {
+    /** A transaction added right away ("Add without review"), named [title]; [choices] as in [waiting]. */
+    fun added(captured: CapturedTransactionEntity, title: String?, choices: List<CategoryChoice> = emptyList()) {
         if (!enabled()) return
         val notification = base(
             title = context.getString(R.string.transaction_added, title ?: place(captured)),
-            text = "${captured.currency} ${captured.amount.format(captured.currency)}",
+            text = "${captured.currency} ${captured.amount.format(captured.currency)}" + question(choices),
             openReview = false,
         ).addAction(noteAction(captured.id))
+        choiceActions(captured.id, choices).forEach(notification::addAction)
+        notificationService.showNotification(notification, notificationId(captured.id))
+    }
+
+    /** A category was picked on the notification. */
+    fun categoryChosen(captured: CapturedTransactionEntity, category: String) {
+        val notification = base(
+            title = context.getString(R.string.category_chosen, category),
+            text = "${captured.currency} ${captured.amount.format(captured.currency)} · ${place(captured)}",
+            openReview = captured.status == CapturedTransactionEntity.STATUS_PENDING,
+        ).setPriority(NotificationCompat.PRIORITY_LOW).setOnlyAlertOnce(true)
         notificationService.showNotification(notification, notificationId(captured.id))
     }
 
@@ -110,6 +129,27 @@ class CaptureNotifications @Inject constructor(
             }
     }
 
+    // " · Car or Groceries?"
+    private fun question(choices: List<CategoryChoice>): String {
+        if (choices.size < MAX_CHOICES) return ""
+        return " · " + context.getString(R.string.category_question, choices[0].name, choices[1].name)
+    }
+
+    private fun choiceActions(capturedId: UUID, choices: List<CategoryChoice>): List<NotificationCompat.Action> =
+        choices.take(MAX_CHOICES).takeIf { it.size > 1 }.orEmpty().mapIndexed { index, choice ->
+            val pick = Intent(context, CategoryChoiceReceiver::class.java)
+                .putExtra(CategoryChoiceReceiver.EXTRA_CAPTURED_ID, capturedId.toString())
+                .putExtra(CategoryChoiceReceiver.EXTRA_CATEGORY_ID, choice.categoryId.toString())
+            // one request code per button, or the second would replace the first's extras
+            val pending = PendingIntent.getBroadcast(
+                context,
+                notificationId(capturedId) + (index + 1) * CHOICE_REQUEST_STEP,
+                pick,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            NotificationCompat.Action.Builder(R.drawable.ic_notification, choice.name, pending).build()
+        }
+
     private fun noteAction(capturedId: UUID): NotificationCompat.Action {
         val reply = Intent(context, NoteReplyReceiver::class.java)
             .putExtra(NoteReplyReceiver.EXTRA_CAPTURED_ID, capturedId.toString())
@@ -139,5 +179,9 @@ class CaptureNotifications @Inject constructor(
         const val OPEN_REQUEST_CODE = 4244
         const val ITEM_NOTIFICATION_BASE = 0x40000
         const val ITEM_ID_MASK = 0xFFFF
+
+        /** "Add note" and two categories: Android shows up to three buttons. */
+        const val MAX_CHOICES = 2
+        const val CHOICE_REQUEST_STEP = 0x100000
     }
 }

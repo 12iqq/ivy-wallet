@@ -26,6 +26,11 @@
             android:name="com.ivy.autocapture.notification.NoteReplyReceiver"
             android:exported="false" />
 
+        <!-- Receives the category picked on an auto-add notification -->
+        <receiver
+            android:name="com.ivy.autocapture.notification.CategoryChoiceReceiver"
+            android:exported="false" />
+
         <!-- Optional: reads Google Wallet tap-to-pay notifications. Off until the user
              enables it in the app AND grants notification access in Android settings. -->
         <service

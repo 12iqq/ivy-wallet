@@ -1,6 +1,7 @@
 package com.ivy.autocapture.data
 
 import com.ivy.autocapture.notification.CaptureNotifications
+import com.ivy.autocapture.notification.CategoryChoice
 import com.ivy.autocapture.parser.BankMessageRouter
 import com.ivy.autocapture.parser.Direction
 import com.ivy.autocapture.parser.GenericMessageParser
@@ -11,6 +12,7 @@ import com.ivy.autocapture.parser.WalletNotifications
 import com.ivy.base.legacy.Transaction
 import com.ivy.base.model.TransactionType
 import com.ivy.data.db.dao.read.AccountDao
+import com.ivy.data.db.dao.read.CategoryDao
 import com.ivy.data.db.dao.read.SettingsDao
 import com.ivy.data.db.dao.read.TransactionDao
 import com.ivy.data.db.dao.write.CapturedTransactionDao
@@ -49,6 +51,7 @@ class CaptureProcessor @Inject constructor(
     private val transactionDao: TransactionDao,
     private val transactionWriter: WriteTransactionDao,
     private val accountDao: AccountDao,
+    private val categoryDao: CategoryDao,
     private val settingsDao: SettingsDao,
     private val transactionRepository: TransactionRepository,
     private val transactionMapper: TransactionMapper,
@@ -208,8 +211,11 @@ class CaptureProcessor @Inject constructor(
         }
 
         val accountId = linkedAccountId.toExistingAccountId()
-        // the category you gave this shop last time, else the one of a transaction titled like it
-        val categoryId = (
+        val type = if (parsed.direction == Direction.Debit) TransactionType.EXPENSE else TransactionType.INCOME
+        // what you bought there for about as much before, else the category you gave the shop last
+        // time, else the one of a transaction titled like it
+        val guess = PurchaseGuess.guess(pastPurchases(parsed.merchant, type), parsed.amount)
+        val categoryId = guess?.categoryId ?: (
             lastTransactionAt(parsed.merchant, parsed.amount)
                 ?: lastTransactionTitledLike(parsed.merchant)
             )?.categoryId
@@ -219,7 +225,7 @@ class CaptureProcessor @Inject constructor(
             sender = sender,
             rawText = body,
             bankId = parsed.bankId,
-            type = if (parsed.direction == Direction.Debit) TransactionType.EXPENSE else TransactionType.INCOME,
+            type = type,
             amount = parsed.amount,
             currency = parsed.currency,
             merchant = parsed.merchant,
@@ -263,10 +269,12 @@ class CaptureProcessor @Inject constructor(
             null
         }
         if (notify) {
+            // not sure what it was: the notification asks
+            val choices = if (item.isTransfer) emptyList() else categoryChoices(guess)
             if (addedId != null) {
-                notifications.added(item, transactionDao.findById(addedId)?.title)
+                notifications.added(item, transactionDao.findById(addedId)?.title, choices)
             } else {
-                notifications.waiting(item)
+                notifications.waiting(item, choices)
             }
         }
         return item
@@ -399,7 +407,8 @@ class CaptureProcessor @Inject constructor(
             else -> captured.type
         }
         // a transfer doesn't need a name; anything else gets the one you used last time
-        val finalTitle = title?.takeIf { it.isNotBlank() } ?: suggestedTitle(captured).takeIf { toAccount == null }
+        val finalTitle = title?.takeIf { it.isNotBlank() }
+            ?: suggestedTitle(captured.copy(categoryId = categoryId)).takeIf { toAccount == null }
 
         val transactionId = UUID.randomUUID()
         // the item is claimed now: whatever happens, don't leave it stuck as "adding"
@@ -481,14 +490,85 @@ class CaptureProcessor @Inject constructor(
         }
 
     /**
-     * What you called this shop last time - learned from your own transactions, so renaming
-     * one anywhere in the app teaches it - else your title that names the shop ("Nesto" for
-     * NESTO CENTER LLC), else the bank's name made readable.
+     * What you called a purchase like this there - learned from your own transactions, so
+     * renaming one anywhere in the app teaches it: of the same category, for about as much
+     * ("Fuel" or "Snacks" at a petrol station). Else what you called the shop last time, else
+     * your title that names the shop ("Nesto" for NESTO CENTER LLC), else the bank's name made
+     * readable.
      */
-    suspend fun suggestedTitle(captured: CapturedTransactionEntity): String? =
-        lastTransactionAt(captured.merchant, captured.amount)?.title?.takeIf { it.isNotBlank() }
+    suspend fun suggestedTitle(captured: CapturedTransactionEntity): String? {
+        val past = pastPurchases(captured.merchant, captured.type, exclude = captured.transactionId)
+        val sameCategory = captured.categoryId?.let { id -> past.filter { it.categoryId == id } }.orEmpty()
+        val like = PurchaseGuess.guess(sameCategory.ifEmpty { past }, captured.amount)?.like
+        return like?.title?.takeIf { it.isNotBlank() }
+            ?: lastTransactionAt(captured.merchant, captured.amount)?.title?.takeIf { it.isNotBlank() }
             ?: lastTransactionTitledLike(captured.merchant)?.title
             ?: captured.merchant?.let(MerchantNames::tidy)
+    }
+
+    /**
+     * Your past purchases of [type] at the shop the bank calls [merchant], newest first: at the
+     * very same shop, or elsewhere in its chain ("EMARAT 7225 AL TERHAB" for "Emarat - Atrium C-Stor").
+     */
+    private suspend fun pastPurchases(
+        merchant: String?,
+        type: TransactionType,
+        exclude: UUID? = null,
+    ): List<PurchaseGuess.Past<TransactionEntity>> {
+        val key = MerchantNames.key(merchant) ?: return emptyList()
+        return transactionDao.findAllByBankDetailsMatchingPattern("%${key.substringBefore(' ')}%")
+            .asSequence()
+            .filter { it.type == type && it.id != exclude }
+            .mapNotNull { trn ->
+                val categoryId = trn.categoryId ?: return@mapNotNull null
+                val known = MerchantNames.key(trn.bankDetails?.substringBefore(DETAILS_SEPARATOR))
+                    ?: return@mapNotNull null
+                val weight = when {
+                    MerchantNames.sameShop(known, key) -> SAME_SHOP_WEIGHT
+                    MerchantNames.sameChain(known, key) -> SAME_CHAIN_WEIGHT
+                    else -> return@mapNotNull null
+                }
+                PurchaseGuess.Past(trn, categoryId, trn.amount, weight)
+            }
+            .take(HISTORY)
+            .toList()
+    }
+
+    /** When the guess isn't sure: it and the next most likely, to pick on the notification. */
+    private suspend fun categoryChoices(guess: PurchaseGuess.Guess<TransactionEntity>?): List<CategoryChoice> {
+        val runnerUp = guess?.runnerUp?.takeUnless { guess.sure } ?: return emptyList()
+        return listOf(guess.categoryId, runnerUp).mapNotNull { id ->
+            categoryDao.findById(id)?.let { CategoryChoice(id, it.name) }
+        }
+    }
+
+    private suspend fun choicesFor(item: CapturedTransactionEntity): List<CategoryChoice> =
+        if (item.isTransfer || item.type == TransactionType.TRANSFER) {
+            emptyList()
+        } else {
+            val past = pastPurchases(item.merchant, item.type, exclude = item.transactionId)
+            categoryChoices(PurchaseGuess.guess(past, item.amount))
+        }
+
+    /**
+     * A category picked on the notification: the transaction gets it (or the one waiting for
+     * review), with the name you gave such a purchase there unless you renamed it.
+     */
+    suspend fun chooseCategory(capturedId: UUID, categoryId: UUID) {
+        val captured = capturedDao.findById(capturedId) ?: return
+        val chosen = captured.copy(categoryId = categoryId)
+        captured.transactionId?.let { transactionDao.findById(it) }?.let { transaction ->
+            val renamed = transaction.title != suggestedTitle(captured)
+            transactionWriter.save(
+                transaction.copy(
+                    categoryId = categoryId,
+                    title = if (renamed) transaction.title else suggestedTitle(chosen) ?: transaction.title,
+                )
+            )
+        }
+        capturedDao.save(chosen)
+        notifications.categoryChosen(chosen, categoryDao.findById(categoryId)?.name.orEmpty())
+    }
 
     /**
      * Your most recent transaction at the shop the bank calls [merchant]. The same wording can
@@ -593,9 +673,10 @@ class CaptureProcessor @Inject constructor(
         }
         when {
             waiting.size > 1 -> notifications.waitingCount(waiting.size)
-            waiting.size == 1 -> notifications.waiting(waiting.first())
+            waiting.size == 1 -> waiting.first().let { item -> notifications.waiting(item, choicesFor(item)) }
             added.size == 1 -> added.first().let { item ->
-                notifications.added(item, item.transactionId?.let { transactionDao.findById(it)?.title })
+                val title = item.transactionId?.let { transactionDao.findById(it)?.title }
+                notifications.added(item, title, choicesFor(item))
             }
         }
     }
@@ -610,6 +691,13 @@ class CaptureProcessor @Inject constructor(
 
         /** Letters of a shop's name to look titles up by ("bay" finds "Baybites" and "Bay Bites"). */
         private const val TITLE_START = 3
+
+        /** A purchase at the very same shop says more about a new one than one elsewhere in the chain. */
+        private const val SAME_SHOP_WEIGHT = 2.0
+        private const val SAME_CHAIN_WEIGHT = 1.0
+
+        /** How many past purchases at a shop are looked at, newest first. */
+        private const val HISTORY = 60
 
         /** How far apart the two messages about one transfer can be (see [CaptureLogic.otherHalf]). */
         private val PAIRING_WINDOW: Duration = Duration.ofDays(3)
