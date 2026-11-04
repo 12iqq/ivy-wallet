@@ -2,6 +2,7 @@ package com.ivy.autocapture.data
 
 import com.ivy.autocapture.parser.CardBill
 import com.ivy.autocapture.parser.CardBillParser
+import com.ivy.autocapture.parser.UaeBanks
 import com.ivy.base.legacy.SharedPrefs
 import com.ivy.base.model.TransactionType
 import com.ivy.data.db.dao.read.AccountDao
@@ -13,6 +14,8 @@ import com.ivy.data.db.dao.write.WriteTransactionDao
 import com.ivy.data.db.entity.AccountEntity
 import com.ivy.data.db.entity.PlannedPaymentRuleEntity
 import com.ivy.data.db.entity.TransactionEntity
+import com.ivy.data.model.CardBillTerms
+import com.ivy.domain.cards.CardBillTermsStore
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -39,6 +42,7 @@ class CardBillPlanner @Inject constructor(
     private val ruleWriter: WritePlannedPaymentRuleDao,
     private val accountDao: AccountDao,
     private val settingsDao: SettingsDao,
+    private val termsStore: CardBillTermsStore,
 ) {
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
@@ -114,6 +118,18 @@ class CardBillPlanner @Inject constructor(
                 recurringRuleId = ruleId,
                 id = CardBillRules.paymentId(card.id, bill.dueDate),
             )
+        )
+        // for the card's note on what missing it would cost: the fee the text names, else the bank's
+        val costs = UaeBanks.all.firstOrNull { it.id == bill.bankId }?.cardCosts
+        termsStore.save(
+            ruleId = ruleId,
+            dueDate = bill.dueDate,
+            terms = CardBillTerms(
+                total = bill.totalDue,
+                minimum = bill.minimumDue,
+                lateFee = bill.lateFee ?: costs?.lateFee,
+                monthlyRatePercent = costs?.monthlyRatePercent,
+            ),
         )
     }
 

@@ -18,6 +18,8 @@ object UaeBanks {
         id = "adcb",
         displayName = "ADCB",
         senders = listOf("ADCB", "ADCBAlerts", "com.adcb.bank"),
+        // ADCB's credit card key facts statement: 3.69% a month, late payment fee AED 241.50
+        cardCosts = CardCosts(monthlyRatePercent = 3.69, lateFee = 241.50),
         patterns = listOf(
             // "Credit Card XX1234 was used for AED45.00 on 06/10/2026 14:22:11 at Vox Cinemas, Dubai-AE."
             // "Your Cr.Card XXX1234 was used for AED45.00 on 06/10/2026 14:22:11 at CARREFOUR,DUBAI-AE."
@@ -119,6 +121,9 @@ object UaeBanks {
         id = "eib",
         displayName = "Emirates Islamic",
         senders = listOf("EIB", "EI SMS", "EmiratesIsl", "EmiratesIslamic", "EIBank", "ae.emiratesislamic"),
+        // Emirates Islamic's credit card key facts statement: profit rate 3.69% a month (Amazon card),
+        // late payment ("commitment to donate") AED 131.25 a month
+        cardCosts = CardCosts(monthlyRatePercent = 3.69, lateFee = 131.25),
         patterns = listOf(
             // "Credit Card Purchase\nCard Ending: : 1234\nAt: AMAZON RETAIL, Dubai\nAmount: AED 29.99\nDate: ..."
             MessagePattern(

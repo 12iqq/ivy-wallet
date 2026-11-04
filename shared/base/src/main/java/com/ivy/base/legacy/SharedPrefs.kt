@@ -45,6 +45,9 @@ class SharedPrefs @Inject constructor(
         // auto-add: card bills already made planned payments, so they aren't planned twice
         const val PLANNED_CARD_BILLS = "planned_card_bills"
 
+        // auto-add: what each planned card bill would cost if missed (see CardBillTermsStore)
+        const val CARD_BILL_TERMS = "card_bill_terms"
+
         // Reports -> Recurring charges: ones marked "not recurring"
         const val HIDDEN_RECURRING_CHARGES = "hidden_recurring_charges"
         // ----------------------------- App Settings -----------------------------------------------
