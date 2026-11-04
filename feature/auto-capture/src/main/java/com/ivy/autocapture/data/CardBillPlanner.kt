@@ -23,9 +23,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * A card's billing alert becomes a planned payment into the card for the total due, due on the
- * bill's due date and paid from the account you paid the card from last time, so it waits under
- * Upcoming. A payment into the card that covers it marks it paid; a smaller one lowers what's left.
+ * A card's statement text, from any bank (see CardBillParser), becomes a planned payment into the
+ * card for the total due, due on the statement's due date and paid from the account you paid the
+ * card from last time, so it waits under Upcoming. A payment into the card that covers it marks it
+ * paid; a smaller one lowers what's left.
  */
 @Suppress("LongParameterList")
 @Singleton
@@ -51,7 +52,11 @@ class CardBillPlanner @Inject constructor(
     @Suppress("ReturnCount")
     suspend fun plan(bill: CardBill, receivedAt: Instant, today: LocalDate = LocalDate.now()) {
         val config = settingsStore.current()
-        val card = CaptureLogic.linkedAccountId(config.links, bill.bankId, bill.last4)
+        val creditCards = accountDao.findAll()
+            .filter { it.accountType == AccountEntity.TYPE_CREDIT_CARD }
+            .map { it.id.toString() }
+            .toSet()
+        val card = CaptureLogic.linkedCardId(config.links, bill.bankId, bill.last4, creditCards)
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?.let { accountDao.findById(it) }
         if (!config.planCardBills || card == null || bill.dueDate.isBefore(today)) return

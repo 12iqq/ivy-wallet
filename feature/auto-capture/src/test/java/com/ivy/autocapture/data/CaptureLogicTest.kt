@@ -34,6 +34,30 @@ class CaptureLogicTest {
     }
 
     @Test
+    fun `a card text without the last 4 digits is the bank's only credit card`() {
+        val eib = listOf(
+            CardLink(bankId = "eib", last4 = null, accountId = "eib-current"),
+            CardLink(bankId = "eib", last4 = "8765", accountId = "eib-amazon"),
+        )
+        val cards = setOf("eib-amazon", "adcb-card")
+
+        // "Credit Card Mini Statement Card Starting: 512345"
+        CaptureLogic.linkedCardId(eib, "eib", null, cards) shouldBe "eib-amazon"
+        CaptureLogic.linkedCardId(eib, "eib", "8765", cards) shouldBe "eib-amazon"
+        // not a card: as before
+        CaptureLogic.linkedCardId(eib, "eib", "7777", cards) shouldBe "eib-current"
+    }
+
+    @Test
+    fun `with two credit cards at the bank, the last 4 digits decide`() {
+        val adcb = links + CardLink(bankId = "adcb", last4 = "6543", accountId = "adcb-other")
+        val cards = setOf("adcb-card", "adcb-other")
+
+        CaptureLogic.linkedCardId(adcb, "adcb", "6543", cards) shouldBe "adcb-other"
+        CaptureLogic.linkedCardId(adcb, "adcb", null, cards) shouldBe null
+    }
+
+    @Test
     fun `different card of a bank without catch-all is not guessed`() {
         CaptureLogic.linkedAccountId(links, "adcb", "4321") shouldBe null
     }

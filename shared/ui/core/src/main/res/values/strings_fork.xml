@@ -15,6 +15,10 @@
     <string name="available_credit">Available %1$s</string>
     <string name="due_on_in_days">Due %1$s · in %2$d days</string>
     <string name="due_today">Due today</string>
+    <string name="statement_due_in_days">%1$s due %2$s · in %3$d days</string>
+    <string name="statement_due_today">%1$s due today</string>
+    <string name="statement_overdue">%1$s was due %2$s</string>
+    <string name="statement_paid">✓ Statement paid · new purchases go on the next one</string>
     <string name="day_of_month_n">Day %1$d</string>
     <string name="cycle_payments">Paid this statement</string>
     <string name="cycle_spending">Spent this statement</string>
@@ -36,7 +40,7 @@
     <string name="auto_add_without_review">Add without review</string>
     <string name="auto_add_without_review_desc">Add transactions straight away when the account is known</string>
     <string name="plan_card_bills">Card bills become planned payments</string>
-    <string name="plan_card_bills_desc">A card\'s billing alert (ADCB sends one each month) waits under Upcoming for the total due, paid from the account you paid the card from last time. Paying the card marks it paid.</string>
+    <string name="plan_card_bills_desc">Each card\'s monthly statement text waits under Upcoming for what\'s due, paid from the account you paid the card from last time. Paying it marks it paid, and the card shows the statement as paid while you keep using it.</string>
     <string name="my_banks">My banks &amp; cards</string>
     <string name="my_banks_desc">Only messages from selected banks are read</string>
     <string name="card_ending">Last 4 digits, e.g. 1234</string>

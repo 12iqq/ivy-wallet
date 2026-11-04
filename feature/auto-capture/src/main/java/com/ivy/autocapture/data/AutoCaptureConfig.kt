@@ -64,6 +64,8 @@ data class AutoCaptureConfig(
     val smsCheck: SmsCheck = SmsCheck.OnArrival,
     /** When the inbox was last read by a scheduled check. */
     val lastSmsCheckMillis: Long? = null,
+    /** The version of the card statement wordings the inbox's recent statements were read with. */
+    val cardStatementWordings: Int = 0,
 )
 
 @Suppress("TooManyFunctions")
@@ -103,6 +105,19 @@ object CaptureLogic {
         return bankLinks.firstOrNull { last4 != null && it.last4 == last4 }?.accountId
             ?: bankLinks.firstOrNull { it.last4.isNullOrBlank() }?.accountId
             ?: bankLinks.singleOrNull()?.takeIf { last4 == null }?.accountId
+    }
+
+    /**
+     * The credit card a text from the bank is about ([creditCards]: ids of your credit card
+     * accounts): the one linked with [last4], else the bank's only credit card, for texts that
+     * name the card by its first digits ("Credit Card starting with 512345") or not at all;
+     * else as [linkedAccountId].
+     */
+    fun linkedCardId(links: List<CardLink>, bankId: String, last4: String?, creditCards: Set<String>): String? {
+        val bankLinks = links.filter { it.bankId == bankId }
+        return bankLinks.firstOrNull { last4 != null && it.last4 == last4 }?.accountId
+            ?: bankLinks.map { it.accountId }.distinct().singleOrNull { it in creditCards }?.takeIf { last4 == null }
+            ?: linkedAccountId(links, bankId, last4)
     }
 
     /**

@@ -6,7 +6,7 @@ import java.time.LocalDate
 @Suppress("DataClassTypedIDs")
 data class CardBill(
     val bankId: String,
-    /** Last 4 digits of the card. */
+    /** Last 4 digits of the card, when the text names them. */
     val last4: String?,
     val currency: String,
     val totalDue: Double,
@@ -15,23 +15,53 @@ data class CardBill(
 )
 
 /**
- * Reads a card's billing alert, e.g. ADCB's "Cr.Card XXX1234 Billing alert: Total due to avoid
- * fin. charges: AED1,234.56. Due date Oct 30 2026; Pay min. AED100.00 by due date to avoid
- * AED250.00 late fees." Needs the card, the total due and the due date.
+ * How banks word a credit card's statement text. Every bank's texts are read with all of these,
+ * so a new bank's statement only needs its wording added to the right list, with a test in
+ * CardBillParserTest that uses the bank's text, and [VERSION] raised.
+ */
+internal object StatementWordings {
+    /** Raised with each new wording: the app then reads the statements of the last weeks again, once. */
+    const val VERSION = 2
+
+    /** What's owed in full, just before the amount. */
+    val total = listOf(
+        // ADCB: "Total due to avoid fin. charges: AED1,234.56"; "Total amount due AED 1,234.56"
+        """total\s+(?:amount\s+)?due""",
+        // Emirates Islamic: "Amount to be paid to avoid charges: AED 640.25"
+        """amount\s+to\s+be\s+paid""",
+    )
+
+    /** The minimum payment, just before the amount. */
+    val minimum = listOf(
+        // ADCB: "Pay min. AED100.00"; Emirates Islamic: "Minimum Amount Due: AED 100.00"
+        """min(?:imum)?\.?\s+(?:amount\s+)?(?:due\s*)?(?:of\s+)?""",
+    )
+
+    /** Just before the due date. */
+    val dueDate = listOf(
+        // ADCB: "Due date Oct 30 2026"; Emirates Islamic: "Due Date: 25/11/2026"; "due on September 3, 2026"
+        """due\s+(?:date|by|on)\b\s*(?:is\s+)?""",
+    )
+
+    /** The card's last 4 digits: "Cr.Card XXX1234", "Credit Card ending 5678", "Card XX9012". */
+    val last4 = listOf(
+        """card\b\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?[X*•]*\s?(\d{4})\b""",
+    )
+}
+
+/**
+ * Reads a credit card's statement text, from any bank, with [StatementWordings]. Needs the total
+ * due and the due date. Some banks name the card by its first digits instead ("Card Starting:
+ * 512345"); then the card is the bank's only credit card (see CardBillPlanner).
  */
 @Suppress("MagicNumber", "ReturnCount")
 object CardBillParser {
     private const val AMOUNT = """([A-Za-z]{3})\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
 
-    // "Total due to avoid fin. charges: AED1,234.56", "Total amount due AED 1,234.56"
-    private val total = Regex("""(?i)\btotal\s+(?:amount\s+)?due\b[^:\d]{0,40}:?\s*$AMOUNT""")
-
-    // "Pay min. AED100.00", "Minimum amount due: AED 100.00"
-    private val minimum = Regex("""(?i)\bmin(?:imum)?\.?\s+(?:amount\s+)?(?:due\s*)?(?:of\s+)?:?\s*$AMOUNT""")
-
-    // "Due date Oct 30 2026", "due by 30/10/2026", "Payment due date: 30-Oct-2026"
-    private val dueAt = Regex("""(?i)\bdue\s+(?:date|by|on)\b\s*(?:is\s+)?:?\s*""")
-    private val card = Regex("""(?i)\bcard\b\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?[X*•]*\s?(\d{4})\b""")
+    private val total = StatementWordings.total.map { Regex("""(?i)\b$it\b[^:\d]{0,40}:?\s*$AMOUNT""") }
+    private val minimum = StatementWordings.minimum.map { Regex("""(?i)\b$it:?\s*$AMOUNT""") }
+    private val dueAt = StatementWordings.dueDate.map { Regex("""(?i)\b$it:?\s*""") }
+    private val card = StatementWordings.last4.map { Regex("""(?i)\b$it""") }
 
     private val monthDayYear = Regex("""^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b""")
     private val dayMonthYear = Regex("""^(\d{1,2})[\s\-/]([A-Za-z]{3,9})[\s\-/,]+(\d{4}|\d{2})\b""")
@@ -42,25 +72,31 @@ object CardBillParser {
     fun parse(bankId: String, body: String): CardBill? {
         val text = body.replace(Regex("\\s+"), " ").trim()
         if (!text.contains("card", ignoreCase = true)) return null
-        val (currency, totalDue) = total.find(text)?.let(::amount) ?: return null
+        val (currency, totalDue) = firstMatch(total, text)?.let(::amount) ?: return null
         val dueDate = dueDate(text) ?: return null
         if (totalDue <= 0.0) return null
         return CardBill(
             bankId = bankId,
-            last4 = card.find(text)?.groupValues?.get(1),
+            last4 = firstMatch(card, text)?.groupValues?.get(1),
             currency = currency,
             totalDue = totalDue,
-            minimumDue = minimum.find(text)?.let(::amount)?.second,
+            minimumDue = firstMatch(minimum, text)?.let(::amount)?.second,
             dueDate = dueDate,
         )
     }
+
+    /** The match that comes first in [text], whichever wording it is. */
+    private fun firstMatch(wordings: List<Regex>, text: String): MatchResult? =
+        wordings.mapNotNull { it.find(text) }.minByOrNull { it.range.first }
 
     private fun amount(match: MatchResult): Pair<String, Double>? {
         val value = match.groupValues[2].replace(",", "").toDoubleOrNull() ?: return null
         return match.groupValues[1].uppercase() to value
     }
 
-    private fun dueDate(text: String): LocalDate? = dueAt.findAll(text)
+    private fun dueDate(text: String): LocalDate? = dueAt.asSequence()
+        .flatMap { it.findAll(text) }
+        .sortedBy { it.range.first }
         .firstNotNullOfOrNull { date(text.substring(it.range.last + 1)) }
 
     private fun date(text: String): LocalDate? =

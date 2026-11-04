@@ -110,6 +110,7 @@ class RootViewModel @Inject constructor(
         viewModelScope.launch {
             ioThread {
                 captureProcessor.moveBankNamesOutOfDescriptions()
+                smsInboxScanner.catchUpCardStatements()
                 backgroundCapture.apply()
                 // checking bank SMS on a schedule: also pick up new ones whenever the app is opened
                 if (backgroundCapture.checksSmsOnSchedule()) smsInboxScanner.checkNew()

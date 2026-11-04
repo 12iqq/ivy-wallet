@@ -25,6 +25,39 @@ class CardBillParserTest {
     }
 
     @Test
+    fun `Emirates Islamic mini statement`() {
+        val bill = CardBillParser.parse(
+            "eib",
+            "Credit Card Mini Statement\nCard Starting: 512345\nStatement Date: 30/10/2026\n" +
+                "Minimum Amount Due: AED 100.00\nAmount to be paid to avoid charges:  AED 345.67\n" +
+                "Due Date: 25/11/2026\nPlease pay on or before due date to avoid commitment to donate amount."
+        )
+
+        bill shouldBe CardBill(
+            bankId = "eib",
+            // it names the card by its first digits: the bank's only credit card is used
+            last4 = null,
+            currency = "AED",
+            totalDue = 345.67,
+            minimumDue = 100.0,
+            dueDate = LocalDate.of(2026, 11, 25),
+        )
+    }
+
+    @Test
+    fun `every bank's text is read with every wording`() {
+        // ADCB's wording from another bank, and Emirates Islamic's from another
+        CardBillParser.parse(
+            "fab",
+            "Cr.Card XXX9012 Billing alert: Total due to avoid fin. charges: AED80.00. Due date Nov 30 2026"
+        )!!.totalDue shouldBe 80.0
+        CardBillParser.parse(
+            "adcb",
+            "Credit Card ending 1234: Amount to be paid to avoid charges: AED 80.00. Due Date: 30/11/2026"
+        )!!.last4 shouldBe "1234"
+    }
+
+    @Test
     fun `other wordings and date formats`() {
         val numeric = CardBillParser.parse(
             "enbd",

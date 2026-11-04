@@ -271,6 +271,7 @@ private fun AccountCard(
                 balance = accountData.balance,
                 currency = currency,
                 details = account.creditCard,
+                statement = accountData.cardStatement,
             )
             if (compactModeEnabled) {
                 Spacer(Modifier.height(12.dp))
@@ -452,28 +453,32 @@ private fun PreviewAccountsTabCompactModeDisabled(theme: Theme = Theme.LIGHT) {
                     balance = 2125.0,
                     balanceBaseCurrency = null,
                     monthlyExpenses = 920.0,
-                    monthlyIncome = 3045.0
+                    monthlyIncome = 3045.0,
+                    cardStatement = null
                 ),
                 AccountData(
                     account = acc2,
                     balance = 12125.21,
                     balanceBaseCurrency = null,
                     monthlyExpenses = 1350.50,
-                    monthlyIncome = 8000.48
+                    monthlyIncome = 8000.48,
+                    cardStatement = null
                 ),
                 AccountData(
                     account = acc3,
                     balance = 1200.0,
                     balanceBaseCurrency = 1979.64,
                     monthlyExpenses = 750.0,
-                    monthlyIncome = 1000.30
+                    monthlyIncome = 1000.30,
+                    cardStatement = null
                 ),
                 AccountData(
                     account = acc4,
                     balance = 820.0,
                     balanceBaseCurrency = null,
                     monthlyExpenses = 340.0,
-                    monthlyIncome = 400.0
+                    monthlyIncome = 400.0,
+                    cardStatement = null
                 ),
             ),
             totalBalanceWithExcluded = "25.54",
@@ -539,28 +544,32 @@ private fun PreviewAccountsTabCompactModeEnabled(theme: Theme = Theme.LIGHT) {
                     balance = 2125.0,
                     balanceBaseCurrency = null,
                     monthlyExpenses = 920.0,
-                    monthlyIncome = 3045.0
+                    monthlyIncome = 3045.0,
+                    cardStatement = null
                 ),
                 AccountData(
                     account = acc2,
                     balance = 12125.21,
                     balanceBaseCurrency = null,
                     monthlyExpenses = 1350.50,
-                    monthlyIncome = 8000.48
+                    monthlyIncome = 8000.48,
+                    cardStatement = null
                 ),
                 AccountData(
                     account = acc3,
                     balance = 1200.0,
                     balanceBaseCurrency = 1979.64,
                     monthlyExpenses = 750.0,
-                    monthlyIncome = 1000.30
+                    monthlyIncome = 1000.30,
+                    cardStatement = null
                 ),
                 AccountData(
                     account = acc4,
                     balance = 820.0,
                     balanceBaseCurrency = null,
                     monthlyExpenses = 340.0,
-                    monthlyIncome = 400.0
+                    monthlyIncome = 400.0,
+                    cardStatement = null
                 ),
             ),
             totalBalanceWithExcluded = "25.54",

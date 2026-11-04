@@ -15,6 +15,7 @@ import com.ivy.data.repository.AccountRepository
 import com.ivy.data.temp.migration.getAccountId
 import com.ivy.data.temp.migration.getValue
 import com.ivy.domain.AppStarter
+import com.ivy.domain.cards.CardStatements
 import com.ivy.legacy.IvyWalletCtx
 import com.ivy.legacy.data.model.TimePeriod
 import com.ivy.legacy.data.model.toCloseTimeRange
@@ -52,6 +53,7 @@ class DailyAssistant @Inject constructor(
     @ApplicationContext private val context: Context,
     private val store: AssistantSettingsStore,
     private val accountRepository: AccountRepository,
+    private val cardStatements: CardStatements,
     private val calcAccBalanceAct: CalcAccBalanceAct,
     private val accountsAct: AccountsAct,
     private val budgetsAct: BudgetsAct,
@@ -124,17 +126,17 @@ class DailyAssistant @Inject constructor(
             .forEach { account ->
                 val balance = calcAccBalanceAct(CalcAccBalanceAct.Input(account = account)).balance
                 val owed = -balance.toDouble()
+                val statement = cardStatements.of(account.id.value, today)
                 val reminder = ReminderRules.cardReminder(
                     accountId = account.id.value.toString(),
-                    owed = owed,
-                    details = account.creditCard,
+                    due = ReminderRules.cardDue(owed, account.creditCard, statement, today),
                     today = today,
                     daysBefore = settings.reminderDaysBefore,
                     sentKeys = store.current().sentKeys,
                 ) ?: return@forEach
 
                 val currency = account.asset.code
-                val amount = "${owed.format(currency)} $currency"
+                val amount = "${reminder.amount.format(currency)} $currency"
                 val text = when (reminder.daysLeft) {
                     0 -> context.getString(R.string.card_due_today, amount)
                     1 -> context.getString(R.string.card_due_tomorrow, amount)

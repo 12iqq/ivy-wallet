@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ivy.data.model.CardStatement
 import com.ivy.data.model.CreditCardCycle
 import com.ivy.data.model.CreditCardDetails
 import com.ivy.design.l0_system.UI
@@ -28,13 +29,17 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
-/** Owed amount, limit usage bar and next due date of a credit card account. */
+/**
+ * Owed amount, limit usage bar and what's due of a credit card account: its [statement] when it
+ * has one (see [CardStatement]), else everything owed by the card's due day.
+ */
 @Suppress("MagicNumber")
 @Composable
 fun CreditCardInfo(
     balance: Double,
     currency: String,
     details: CreditCardDetails?,
+    statement: CardStatement?,
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
 ) {
@@ -99,27 +104,57 @@ fun CreditCardInfo(
             }
         }
 
-        val dueDate = details?.paymentDueDay?.let { nextDayOfMonth(today, it) }
-        if (dueDate != null && owed > 0) {
+        DueLine(
+            owed = owed,
+            currency = currency,
+            details = details,
+            statement = statement,
+            today = today,
+        )
+    }
+}
+
+/** The statement's amount left and due date, "Statement paid", or the card's due day for what's owed. */
+@Suppress("MagicNumber")
+@Composable
+private fun DueLine(
+    owed: Double,
+    currency: String,
+    details: CreditCardDetails?,
+    statement: CardStatement?,
+    today: LocalDate,
+) {
+    val dayMonth = DateTimeFormatter.ofPattern("d MMM")
+    val (text, color) = when (statement) {
+        is CardStatement.Paid -> stringResource(R.string.statement_paid) to Green
+        is CardStatement.Due -> {
+            val days = ChronoUnit.DAYS.between(today, statement.dueDate).toInt()
+            val left = "${statement.left.format(currency)} $currency"
+            val line = when {
+                days < 0 -> stringResource(R.string.statement_overdue, left, statement.dueDate.format(dayMonth))
+                days == 0 -> stringResource(R.string.statement_due_today, left)
+                else -> stringResource(R.string.statement_due_in_days, left, statement.dueDate.format(dayMonth), days)
+            }
+            line to if (days <= 3) Red else UI.colors.pureInverse
+        }
+
+        null -> {
+            val dueDate = details?.paymentDueDay?.let { nextDayOfMonth(today, it) }
+            if (dueDate == null || owed <= 0) return
             val days = ChronoUnit.DAYS.between(today, dueDate).toInt()
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = if (days == 0) {
-                    stringResource(R.string.due_today)
-                } else {
-                    stringResource(
-                        R.string.due_on_in_days,
-                        dueDate.format(DateTimeFormatter.ofPattern("d MMM")),
-                        days
-                    )
-                },
-                style = UI.typo.c.style(
-                    color = if (days <= 3) Red else UI.colors.pureInverse,
-                    fontWeight = FontWeight.Bold
-                )
-            )
+            val line = if (days == 0) {
+                stringResource(R.string.due_today)
+            } else {
+                stringResource(R.string.due_on_in_days, dueDate.format(dayMonth), days)
+            }
+            line to if (days <= 3) Red else UI.colors.pureInverse
         }
     }
+    Text(
+        modifier = Modifier.padding(top = 6.dp),
+        text = text,
+        style = UI.typo.c.style(color = color, fontWeight = FontWeight.Bold)
+    )
 }
 
 @Suppress("MagicNumber")

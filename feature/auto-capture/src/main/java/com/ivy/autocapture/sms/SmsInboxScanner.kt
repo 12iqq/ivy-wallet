@@ -7,6 +7,7 @@ import android.provider.Telephony
 import androidx.core.content.ContextCompat
 import com.ivy.autocapture.data.AutoCaptureSettingsStore
 import com.ivy.autocapture.data.CaptureProcessor
+import com.ivy.autocapture.parser.StatementWordings
 import com.ivy.data.db.entity.CapturedTransactionEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -46,9 +47,41 @@ class SmsInboxScanner @Inject constructor(
         return found.size
     }
 
-    private suspend fun scanSince(since: Instant): List<CapturedTransactionEntity> = withContext(Dispatchers.IO) {
-        if (!hasPermission()) return@withContext emptyList()
+    /**
+     * Card statements are read with a list of wordings, which grows as banks are added. Then the
+     * statements of the last weeks are read again, once, so the ones not understood before become
+     * planned payments. Only statements: transactions aren't added again.
+     */
+    suspend fun catchUpCardStatements() {
+        if (!hasPermission() || store.current().cardStatementWordings >= StatementWordings.VERSION) return
+        forEachMessage(Instant.now().minus(StatementCatchUp)) { sender, body, receivedAt ->
+            processor.onCardStatement(sender, body, receivedAt)
+        }
+        store.update { it.copy(cardStatementWordings = StatementWordings.VERSION) }
+    }
+
+    private suspend fun scanSince(since: Instant): List<CapturedTransactionEntity> {
         val found = mutableListOf<CapturedTransactionEntity>()
+        forEachMessage(since) { sender, body, receivedAt ->
+            processor.onMessage(sender = sender, body = body, receivedAt = receivedAt, notify = false)
+                ?.let(found::add)
+        }
+        return found
+    }
+
+    /** Each SMS in the inbox since [since], oldest first. */
+    private suspend fun forEachMessage(
+        since: Instant,
+        action: suspend (sender: String, body: String, receivedAt: Instant) -> Unit,
+    ) {
+        if (!hasPermission()) return
+        withContext(Dispatchers.IO) { readInbox(since, action) }
+    }
+
+    private suspend fun readInbox(
+        since: Instant,
+        action: suspend (sender: String, body: String, receivedAt: Instant) -> Unit,
+    ) {
         try {
             context.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
@@ -61,22 +94,23 @@ class SmsInboxScanner @Inject constructor(
                 val bodyIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
                 val dateIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
                 while (cursor.moveToNext()) {
-                    processor.onMessage(
-                        sender = cursor.getString(addressIndex).orEmpty(),
-                        body = cursor.getString(bodyIndex).orEmpty(),
-                        receivedAt = Instant.ofEpochMilli(cursor.getLong(dateIndex)),
-                        notify = false,
-                    )?.let(found::add)
+                    action(
+                        cursor.getString(addressIndex).orEmpty(),
+                        cursor.getString(bodyIndex).orEmpty(),
+                        Instant.ofEpochMilli(cursor.getLong(dateIndex)),
+                    )
                 }
             }
         } catch (e: SecurityException) {
             Timber.e(e, "No SMS permission")
         }
-        found
     }
 
     private companion object {
         val CheckOverlap: Duration = Duration.ofMinutes(10)
         val FirstCheck: Duration = Duration.ofDays(1)
+
+        /** Long enough to include last month's statement, which can be due weeks after it came. */
+        val StatementCatchUp: Duration = Duration.ofDays(35)
     }
 }
