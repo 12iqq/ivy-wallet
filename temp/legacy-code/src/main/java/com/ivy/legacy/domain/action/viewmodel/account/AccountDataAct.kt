@@ -2,6 +2,7 @@ package com.ivy.wallet.domain.action.viewmodel.account
 
 import arrow.core.toOption
 import com.ivy.data.model.CreditCardCycle
+import com.ivy.domain.cards.CardStatements
 import com.ivy.frp.action.FPAction
 import com.ivy.frp.action.thenMap
 import com.ivy.frp.then
@@ -20,7 +21,8 @@ import javax.inject.Inject
 class AccountDataAct @Inject constructor(
     private val exchangeAct: ExchangeAct,
     private val calcAccBalanceAct: CalcAccBalanceAct,
-    private val calcAccIncomeExpenseAct: CalcAccIncomeExpenseAct
+    private val calcAccIncomeExpenseAct: CalcAccIncomeExpenseAct,
+    private val cardStatements: CardStatements,
 ) : FPAction<AccountDataAct.Input, ImmutableList<com.ivy.legacy.data.model.AccountData>>() {
 
     override suspend fun Input.compose(): suspend () -> ImmutableList<com.ivy.legacy.data.model.AccountData> = suspend {
@@ -61,6 +63,7 @@ class AccountDataAct @Inject constructor(
             balanceBaseCurrency = balanceBaseCurrency?.toDouble(),
             monthlyIncome = incomeExpensePair.income.toDouble(),
             monthlyExpenses = incomeExpensePair.expense.toDouble(),
+            cardStatement = if (acc.isCreditCard) cardStatements.of(acc.id.value) else null,
         )
     } then {
         it.toImmutableList()

@@ -122,6 +122,19 @@ class CardBillPlannerTest {
     }
 
     @Test
+    fun `a statement that names the card by its first digits is for the bank's only credit card`() = runTest {
+        setUp()
+        // the bank's current account is linked for all its texts, the card by its last 4 digits
+        captureConfig = AutoCaptureConfig(
+            links = listOf(CardLink("eib", null, bank.id.toString()), CardLink("eib", "2915", card.id.toString()))
+        )
+
+        planner.plan(bill.copy(bankId = "eib", last4 = null), alertAt, today)
+
+        pending().single().toAccountId shouldBe card.id
+    }
+
+    @Test
     fun `without a past card payment it's paid from your first regular account`() = runTest {
         setUp()
 

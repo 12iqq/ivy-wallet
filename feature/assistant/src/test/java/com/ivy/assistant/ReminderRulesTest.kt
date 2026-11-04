@@ -2,6 +2,7 @@ package com.ivy.assistant
 
 import com.ivy.assistant.data.BackupFrequency
 import com.ivy.assistant.data.ReminderRules
+import com.ivy.data.model.CardStatement
 import com.ivy.data.model.CreditCardDetails
 import io.kotest.matchers.shouldBe
 import org.junit.Test
@@ -13,8 +14,18 @@ class ReminderRulesTest {
 
     private val card = CreditCardDetails(creditLimit = 10_000.0, statementDay = 1, paymentDueDay = 26)
 
-    private fun reminder(today: LocalDate, owed: Double = 500.0, sent: Set<String> = emptySet()) =
-        ReminderRules.cardReminder("acc", owed, card, today, daysBefore = 3, sentKeys = sent)
+    private fun reminder(
+        today: LocalDate,
+        owed: Double = 500.0,
+        sent: Set<String> = emptySet(),
+        statement: CardStatement? = null,
+    ) = ReminderRules.cardReminder(
+        accountId = "acc",
+        due = ReminderRules.cardDue(owed, card, statement, today),
+        today = today,
+        daysBefore = 3,
+        sentKeys = sent,
+    )
 
     @Test
     fun `no reminder when nothing is owed`() {
@@ -37,6 +48,26 @@ class ReminderRulesTest {
     fun `each window fires once even if the job runs every day`() {
         val first = reminder(LocalDate.of(2026, 10, 23))!!
         reminder(LocalDate.of(2026, 10, 24), sent = setOf(first.key)) shouldBe null
+    }
+
+    @Test
+    fun `no reminder once the statement is paid, though new purchases are owed`() {
+        val paid = CardStatement.Paid(LocalDate.of(2026, 10, 26))
+
+        reminder(LocalDate.of(2026, 10, 25), owed = 1_346.80, statement = paid) shouldBe null
+    }
+
+    @Test
+    fun `reminds of what's left of the statement, by its due date`() {
+        val statement = CardStatement.Due(left = 548.52, dueDate = LocalDate.of(2026, 11, 25))
+
+        val reminder = reminder(LocalDate.of(2026, 11, 24), owed = 1_895.32, statement = statement)!!
+
+        reminder.amount shouldBe 548.52
+        reminder.daysLeft shouldBe 1
+        reminder.dueDate shouldBe LocalDate.of(2026, 11, 25)
+        // past its due date it's overdue under Upcoming, with no more reminders
+        reminder(LocalDate.of(2026, 11, 26), statement = statement) shouldBe null
     }
 
     @Test

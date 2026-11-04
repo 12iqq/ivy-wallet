@@ -15,6 +15,7 @@ import com.ivy.data.db.dao.read.SettingsDao
 import com.ivy.data.db.dao.read.TransactionDao
 import com.ivy.data.db.dao.write.CapturedTransactionDao
 import com.ivy.data.db.dao.write.WriteTransactionDao
+import com.ivy.data.db.entity.AccountEntity
 import com.ivy.data.db.entity.CapturedTransactionEntity
 import com.ivy.data.db.entity.TransactionEntity
 import com.ivy.data.model.CardEndings
@@ -92,6 +93,11 @@ class CaptureProcessor @Inject constructor(
         if (cardBills.onMessage(bank.id, body, receivedAt)) return null
         val parsed = GenericMessageParser.parse(bank, body) ?: return null
         val links = settingsStore.current().links
+        val linkedAccountId = if (parsed.isCreditCard == true) {
+            CaptureLogic.linkedCardId(links, parsed.bankId, parsed.last4, creditCardIds())
+        } else {
+            CaptureLogic.linkedAccountId(links, parsed.bankId, parsed.last4)
+        }
 
         // SMS and Wallet notifications arrive on different threads: check-and-save one at a time
         return captureLock.withLock {
@@ -106,7 +112,7 @@ class CaptureProcessor @Inject constructor(
                     source = source,
                     notify = notify,
                     parsed = parsed,
-                    linkedAccountId = CaptureLogic.linkedAccountId(links, parsed.bankId, parsed.last4),
+                    linkedAccountId = linkedAccountId,
                 )
             }
         }
@@ -143,6 +149,19 @@ class CaptureProcessor @Inject constructor(
                 )
             }
         }
+    }
+
+    private suspend fun creditCardIds(): Set<String> = accountDao.findAll()
+        .filter { it.accountType == AccountEntity.TYPE_CREDIT_CARD }
+        .map { it.id.toString() }
+        .toSet()
+
+    /** Reads [body] only as a card's statement: for statements already in the inbox (see SmsInboxScanner). */
+    suspend fun onCardStatement(sender: String, body: String, receivedAt: Instant) {
+        val config = settingsStore.current()
+        if (config.mode == AutoCaptureMode.Off) return
+        val bank = router.bankFor(sender, config.enabledBankIds, config.extraSenders) ?: return
+        cardBills.onMessage(bank.id, body, receivedAt)
     }
 
     /** Card endings used to be typed on the account too; now they live only in the bank links. */
