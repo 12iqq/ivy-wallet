@@ -84,6 +84,8 @@
     <string name="add_note">Add note</string>
     <string name="note_hint">Note (optional), e.g. the film or what you ordered</string>
     <string name="note_saved">Note saved</string>
+    <string name="category_question">%1$s or %2$s?</string>
+    <string name="category_chosen">Category: %1$s</string>
     <string name="from_your_bank">From your bank: %1$s</string>
     <string name="card_payment_title">Paying off this card</string>
     <string name="card_payment_owed">%1$s owed</string>

@@ -17,6 +17,17 @@ object MerchantNames {
     )
     private val abuDhabi = Regex("""(?i)\babu\s*dhabi\b""")
 
+    private const val MinBrand = 4
+
+    /** First words that unrelated shops share, so they don't make a chain. */
+    private val commonFirstWords = setOf(
+        "city", "grand", "royal", "golden", "super", "mini", "emirates", "union", "gulf", "arabian",
+        "international", "national", "global", "united", "star", "best", "first", "modern", "smart",
+        "prime", "mega", "hyper", "cafe", "cafeteria", "restaurant", "bakery", "pharmacy",
+        "supermarket", "market", "mart", "trading", "general", "services", "center", "centre", "shop",
+        "store", "bait", "beit",
+    )
+
     /** "TAP*Keeta", "MYF*KEETA", "WL *STEAM PURCHASE": a payment processor's prefix before the shop. */
     private val processorPrefix = Regex("""^[A-Za-z]{1,4}\s?\*\s*(?=\S)""")
 
@@ -42,6 +53,15 @@ object MerchantNames {
         if (a == b) return true
         val (shorter, longer) = if (a.length <= b.length) a to b else b to a
         return ' ' in shorter && longer.startsWith(shorter)
+    }
+
+    /**
+     * Whether two [key]s are shops of the same chain: "emarat al waha" and "emarat lakeside stor"
+     * are both Emarat. Only by a distinctive first word, not one many unrelated shops start with.
+     */
+    fun sameChain(a: String, b: String): Boolean {
+        val brand = a.substringBefore(' ')
+        return brand == b.substringBefore(' ') && brand.length >= MinBrand && brand !in commonFirstWords
     }
 
     /**
