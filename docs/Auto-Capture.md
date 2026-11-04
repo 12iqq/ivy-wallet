@@ -36,7 +36,7 @@ so it's switched off (not just ignored) whenever it isn't needed.
    Google Wallet notifications (optional, `WalletNotificationListener`) go
    through the same steps; a purchase seen in both an SMS and a Wallet
    notification within 15 minutes is captured once. It then
-   fills in the title and category you used last time at that shop (see *Shop names* below),
+   fills in the title and category of your past purchases there (see *Shop names* below),
    flags possible duplicates of what you already entered manually and saves it
    for review (or adds it straight away if *Add without review* is on).
 
@@ -62,10 +62,15 @@ A detected transaction keeps the bank's own name for the shop (`SNOWFLAKE ICE CR
 in its **bank details** (`transactions.bankDetails`), shown read-only in the transaction
 editor; the description stays free for your own notes. `MerchantNames.key` reduces the name
 to what identifies the shop (`snowflake ice cream`: no locations, company types or store
-numbers). For the next message from the same shop, `CaptureProcessor` takes the title and
-category of your most recent transaction with matching bank details, so renaming one anywhere
-in the app (review screen or transaction editor) teaches it. The first time, the title is the
-bank's name made readable (`MerchantNames.tidy`: `Snowflake Ice Cream`).
+numbers). For the next message, `CaptureProcessor` looks at your past purchases with matching
+bank details: at the very same shop, and at other shops of the same chain (`MerchantNames.sameChain`:
+the same distinctive first word, so `EMARAT 1234 AL WAHA` and `Emarat - Lakeside C-Stor`), which
+count half as much. `PurchaseGuess` picks the category whose amounts come closest to this one, since
+one place can sell different things (fuel or a snack at a petrol station), and the title of the
+newest of those purchases for about as much. Renaming one anywhere in the app (review screen or
+transaction editor) teaches it. When the amounts don't point clearly to one category, the
+notification asks, with a button for it and the next most likely (`CategoryChoiceReceiver`). The
+first time, the title is the bank's name made readable (`MerchantNames.tidy`: `Snowflake Ice Cream`).
 
 ## Transfers between your own accounts
 
@@ -92,9 +97,16 @@ show up on the card that pays them.
 
 ## Card bills
 
-A card's billing alert ("Cr.Card XXX1234 Billing alert: Total due … AED1,234.56. Due date Oct 30
-2026; Pay min. AED100.00 …", sent by ADCB) isn't a transaction. `CardBillParser` reads the card,
-the total due, the minimum and the due date, and `CardBillPlanner` turns it into a one-time planned
+A card's statement text isn't a transaction. `CardBillParser` reads the card, the total due, the
+minimum, the due date and the late fee when the text names it, from any bank, with one list of
+wordings (`StatementWordings`): ADCB's billing alert ("Cr.Card XXX1234 Billing alert: Total due …
+AED1,234.56. Due date Oct 30 2026; Pay min. AED100.00 by due date to avoid AED241.50 late fees") and
+Emirates Islamic's mini statement ("Minimum Amount Due: AED 100.00 Amount to be paid to avoid charges:
+AED 345.67 Due Date: 25/11/2026") so far. A new bank's wording goes in that list with a test, and
+`StatementWordings.VERSION` goes up: the app then reads the statements of the last five weeks again,
+once (`SmsInboxScanner.catchUpCardStatements`). A text that names the card by its first digits
+("Card Starting: 512345") is for the bank's only credit card (`CaptureLogic.linkedCardId`).
+`CardBillPlanner` turns it into a one-time planned
 transfer into the linked card for the total due, due at noon on the due date, so it waits under
 Upcoming. It's paid from the account that paid this card last time (else the one that paid another
 card, else the account picked last when adding a transaction), in the card's currency. The rule and
@@ -109,6 +121,13 @@ one lowers what's left and is noted in the description ("· Paid AED 500.00"). T
 after the card was paid, so payments from up to 2 days before it count too. A new statement replaces
 a bill that's still pending, since it includes what was left. Switch it off with *Card bills become
 planned payments* in the auto-add settings.
+
+The card shows where its statement stands (`CardStatements`, from the payments planned into it):
+what's left and when it's due, or "Statement paid" until its due date once paid, so what's spent
+after the statement isn't shown as due and card reminders follow the same. Each planned bill keeps
+its terms (`CardBillTermsStore`: total, minimum, late fee, and the bank's monthly rate from
+`BankProfile.cardCosts`), and `MissedPayment` estimates what not paying, or paying only the minimum,
+would add for the card's note: the late fee unless the minimum is paid, and a month's interest.
 
 ## To do
 
