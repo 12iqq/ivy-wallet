@@ -54,6 +54,9 @@ A few things it does on its own:
 
 - When you rename a shop (say "GALADARI ICE CREAM" to "Baskin Robbins") and pick a category, the next purchase from that
   shop gets the same name and category. The bank's original text stays under the transaction's bank details.
+- Where one place sells different things, like fuel or snacks at Emarat, a purchase gets the name and category of your
+  past purchases there for about the same amount, even at another branch of the same chain. When it can't tell, the
+  notification asks, with a button for each category.
 - When money moves between two of your own accounts, like paying your card from your bank, both banks send a message.
   The two become one transfer.
 - Transactions that look like something you already entered are marked as possible duplicates.
@@ -75,17 +78,23 @@ the usual "AED 25.00 spent at …" style, but may miss some messages. **Other ba
 
 ## Card bills
 
-Some banks text you each card bill: the total due and the due date. When one arrives, the total becomes a planned
-payment into the card, due on the bill's due date. It's paid from the account you paid that card from last time, and
-waits under **Upcoming** on the home screen.
+Most banks text you each card statement: the amount due and the due date. When one arrives, the amount becomes a
+planned payment into the card, due on the statement's due date. It's paid from the account you paid that card from
+last time, and waits under **Upcoming** on the home screen.
 
-When your payment to the card comes in through auto-add, the bill is marked paid. A smaller payment lowers what's left.
-If you pay the card some other way, tap **Pay** on the planned payment instead of adding a separate transfer.
+When your payment to the card comes in through auto-add, the statement is marked paid and the card says **✓ Statement
+paid**. What you spend after the statement goes on the next one, so it isn't shown as due and doesn't bring a reminder.
+A smaller payment lowers what's left. If you pay the card some other way, tap **Pay** on the planned payment instead of
+adding a separate transfer.
 
-So far the app knows ADCB's bill texts. Some banks, like Emirates Islamic, don't text the bill at all; for those cards,
-set the payment due day on the card and you'll get a reminder before each payment instead. If your bank does text the
-bill, [open an issue](https://github.com/12iqq/ivy-wallet/issues/new/choose) with one of those texts (numbers changed)
-and I'll add it.
+While a statement is due, a small note under it says about how much more you'd owe if you didn't pay it (the late fee
+and a month's interest) or paid only the minimum. It uses the late fee the statement names, else the bank's: ADCB's and
+Emirates Islamic's are built in.
+
+The app reads ADCB's billing alerts and Emirates Islamic's mini statements so far. If your bank's statement texts aren't
+picked up, [open an issue](https://github.com/12iqq/ivy-wallet/issues/new/choose) with one of them (numbers changed)
+and I'll add its wording. For a card whose bank doesn't text the statement, set the payment due day on the card and
+you'll get a reminder before each payment instead.
 
 You can switch this off with **Card bills become planned payments** in the auto-add settings.
 
