@@ -111,7 +111,24 @@ fun CreditCardInfo(
             statement = statement,
             today = today,
         )
+        if (statement is CardStatement.Due) MissedPaymentNote(statement, currency)
     }
+}
+
+/** What not paying the statement, or paying only its minimum, would add: a quiet estimate. */
+@Composable
+private fun MissedPaymentNote(due: CardStatement.Due, currency: String) {
+    val notPaid = due.ifNotPaid()?.let { "${it.format(currency)} $currency" } ?: return
+    val minimumOnly = due.ifMinimumPaid()?.let { "${it.format(currency)} $currency" }
+    Text(
+        modifier = Modifier.padding(top = 2.dp),
+        text = if (minimumOnly != null) {
+            stringResource(R.string.card_cost_note, notPaid, minimumOnly)
+        } else {
+            stringResource(R.string.card_cost_note_not_paid, notPaid)
+        },
+        style = UI.typo.c.style(color = UI.colors.gray)
+    )
 }
 
 /** The statement's amount left and due date, "Statement paid", or the card's due day for what's owed. */

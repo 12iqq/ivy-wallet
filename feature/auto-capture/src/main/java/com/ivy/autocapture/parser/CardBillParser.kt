@@ -12,6 +12,8 @@ data class CardBill(
     val totalDue: Double,
     val minimumDue: Double?,
     val dueDate: LocalDate,
+    /** When the text says what missing the minimum costs. */
+    val lateFee: Double?,
 )
 
 /**
@@ -37,6 +39,12 @@ internal object StatementWordings {
         """min(?:imum)?\.?\s+(?:amount\s+)?(?:due\s*)?(?:of\s+)?""",
     )
 
+    /** The late payment fee, where {amount} is. */
+    val lateFee = listOf(
+        // ADCB: "Pay min. AED100.00 by due date to avoid AED241.50 late fees."
+        """avoid\s+{amount}\s+late\s+(?:payment\s+)?fees?""",
+    )
+
     /** Just before the due date. */
     val dueDate = listOf(
         // ADCB: "Due date Oct 30 2026"; Emirates Islamic: "Due Date: 25/11/2026"; "due on September 3, 2026"
@@ -60,6 +68,7 @@ object CardBillParser {
 
     private val total = StatementWordings.total.map { Regex("""(?i)\b$it\b[^:\d]{0,40}:?\s*$AMOUNT""") }
     private val minimum = StatementWordings.minimum.map { Regex("""(?i)\b$it:?\s*$AMOUNT""") }
+    private val lateFee = StatementWordings.lateFee.map { Regex("""(?i)\b""" + it.replace("{amount}", AMOUNT)) }
     private val dueAt = StatementWordings.dueDate.map { Regex("""(?i)\b$it:?\s*""") }
     private val card = StatementWordings.last4.map { Regex("""(?i)\b$it""") }
 
@@ -82,6 +91,7 @@ object CardBillParser {
             totalDue = totalDue,
             minimumDue = firstMatch(minimum, text)?.let(::amount)?.second,
             dueDate = dueDate,
+            lateFee = firstMatch(lateFee, text)?.let(::amount)?.second,
         )
     }
 

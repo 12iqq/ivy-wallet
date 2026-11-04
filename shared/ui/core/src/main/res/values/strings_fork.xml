@@ -19,6 +19,8 @@
     <string name="statement_due_today">%1$s due today</string>
     <string name="statement_overdue">%1$s was due %2$s</string>
     <string name="statement_paid">✓ Statement paid · new purchases go on the next one</string>
+    <string name="card_cost_note">If not paid: about %1$s more · minimum only: about %2$s more</string>
+    <string name="card_cost_note_not_paid">If not paid: about %1$s more</string>
     <string name="day_of_month_n">Day %1$d</string>
     <string name="cycle_payments">Paid this statement</string>
     <string name="cycle_spending">Spent this statement</string>

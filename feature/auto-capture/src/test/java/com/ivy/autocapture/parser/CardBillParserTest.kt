@@ -21,6 +21,7 @@ class CardBillParserTest {
             totalDue = 1234.56,
             minimumDue = 100.0,
             dueDate = LocalDate.of(2026, 10, 30),
+            lateFee = 250.0,
         )
     }
 
@@ -41,6 +42,8 @@ class CardBillParserTest {
             totalDue = 345.67,
             minimumDue = 100.0,
             dueDate = LocalDate.of(2026, 11, 25),
+            // it doesn't say: the bank's own fee is used (UaeBanks)
+            lateFee = null,
         )
     }
 

@@ -9,6 +9,8 @@ import com.ivy.data.db.dao.fake.FakeSettingsDao
 import com.ivy.data.db.dao.fake.FakeTransactionDao
 import com.ivy.data.db.entity.AccountEntity
 import com.ivy.data.db.entity.TransactionEntity
+import com.ivy.data.model.CardBillTerms
+import com.ivy.domain.cards.CardBillTermsStore
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
@@ -46,7 +48,13 @@ class CardBillPlannerTest {
         every { putString(SharedPrefs.PLANNED_CARD_BILLS, capture(written)) } answers {
             savedPrefs[SharedPrefs.PLANNED_CARD_BILLS] = written.captured
         }
+        every { getString(SharedPrefs.CARD_BILL_TERMS, any()) } answers { savedPrefs[SharedPrefs.CARD_BILL_TERMS] }
+        val terms = slot<String>()
+        every { putString(SharedPrefs.CARD_BILL_TERMS, capture(terms)) } answers {
+            savedPrefs[SharedPrefs.CARD_BILL_TERMS] = terms.captured
+        }
     }
+    private val termsStore = CardBillTermsStore(prefs)
     private val transactions = FakeTransactionDao()
     private val rules = FakePlannedPaymentDao()
     private val accounts = FakeAccountDao()
@@ -59,6 +67,7 @@ class CardBillPlannerTest {
         ruleWriter = rules,
         accountDao = accounts,
         settingsDao = FakeSettingsDao(),
+        termsStore = termsStore,
     )
 
     private val zone = ZoneId.systemDefault()
@@ -71,6 +80,7 @@ class CardBillPlannerTest {
         totalDue = 1234.56,
         minimumDue = 100.0,
         dueDate = LocalDate.of(2026, 10, 30),
+        lateFee = null,
     )
     private val due = bill.dueDate.atTime(LocalTime.NOON).atZone(zone).toInstant()
     private val ruleId = CardBillRules.ruleId(card.id, bill.dueDate)
@@ -132,6 +142,16 @@ class CardBillPlannerTest {
         planner.plan(bill.copy(bankId = "eib", last4 = null), alertAt, today)
 
         pending().single().toAccountId shouldBe card.id
+    }
+
+    @Test
+    fun `a planned bill keeps what missing it would cost`() = runTest {
+        setUp()
+
+        planner.plan(bill.copy(lateFee = 250.0), alertAt, today)
+
+        // the late fee the text names, else the bank's, and the bank's rate
+        termsStore.find(ruleId) shouldBe CardBillTerms(1234.56, 100.0, lateFee = 250.0, monthlyRatePercent = 3.69)
     }
 
     @Test

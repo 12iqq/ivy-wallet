@@ -15,6 +15,7 @@ import javax.inject.Inject
  */
 class CardStatements @Inject constructor(
     private val transactionDao: TransactionDao,
+    private val termsStore: CardBillTermsStore,
 ) {
     suspend fun of(cardId: UUID, today: LocalDate = LocalDate.now()): CardStatement? {
         val zone = ZoneId.systemDefault()
@@ -31,12 +32,14 @@ class CardStatements @Inject constructor(
                 dueDate = due.atZone(zone).toLocalDate(),
                 left = transaction.toAmount ?: transaction.amount,
                 paid = false,
+                terms = transaction.recurringRuleId?.let(termsStore::find),
             )
             // paid, for the day it was due
             transaction.dateTime != null && paidFor != null -> PlannedCardPayment(
                 dueDate = paidFor.atZone(zone).toLocalDate(),
                 left = 0.0,
                 paid = true,
+                terms = null,
             )
 
             else -> null

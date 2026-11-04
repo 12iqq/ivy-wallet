@@ -1,5 +1,6 @@
 package com.ivy.data.model
 
+import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import org.junit.Test
 import java.time.LocalDate
@@ -11,13 +12,13 @@ class CardStatementTest {
 
     @Test
     fun `a statement still to pay is due`() {
-        CardStatement.of(listOf(PlannedCardPayment(due, left = 640.25, paid = false)), today) shouldBe
-            CardStatement.Due(640.25, due)
+        CardStatement.of(listOf(PlannedCardPayment(due, left = 640.25, paid = false, terms = null)), today) shouldBe
+            CardStatement.Due(640.25, due, terms = null)
     }
 
     @Test
     fun `once paid, it stays paid until its due date, whatever is spent since`() {
-        val paid = listOf(PlannedCardPayment(due, left = 0.0, paid = true))
+        val paid = listOf(PlannedCardPayment(due, left = 0.0, paid = true, terms = null))
 
         CardStatement.of(paid, today) shouldBe CardStatement.Paid(due)
         CardStatement.of(paid, due) shouldBe CardStatement.Paid(due)
@@ -28,17 +29,46 @@ class CardStatementTest {
     @Test
     fun `the next statement to pay comes before an earlier one that's paid`() {
         val payments = listOf(
-            PlannedCardPayment(due, left = 0.0, paid = true),
-            PlannedCardPayment(due.plusMonths(1), left = 1_400.00, paid = false),
+            PlannedCardPayment(due, left = 0.0, paid = true, terms = null),
+            PlannedCardPayment(due.plusMonths(1), left = 1_400.00, paid = false, terms = null),
         )
 
-        CardStatement.of(payments, today) shouldBe CardStatement.Due(1_400.00, due.plusMonths(1))
+        CardStatement.of(payments, today) shouldBe CardStatement.Due(1_400.00, due.plusMonths(1), terms = null)
     }
 
     @Test
     fun `an unpaid statement past its due date is still due`() {
-        CardStatement.of(listOf(PlannedCardPayment(due, left = 100.0, paid = false)), due.plusDays(3)) shouldBe
-            CardStatement.Due(100.0, due)
+        val unpaid = listOf(PlannedCardPayment(due, left = 100.0, paid = false, terms = null))
+
+        CardStatement.of(unpaid, due.plusDays(3)) shouldBe CardStatement.Due(100.0, due, terms = null)
+    }
+
+    @Test
+    fun `what not paying, or paying only the minimum, would add`() {
+        val terms = CardBillTerms(total = 3_180.40, minimum = 159.02, lateFee = 241.50, monthlyRatePercent = 3.69)
+        val statement = CardStatement.Due(3_180.40, due, terms)
+
+        // the late fee, and a month's interest on the statement
+        statement.ifNotPaid()!! shouldBe (241.50 + 3_180.40 * 0.0369 plusOrMinus 0.001)
+        statement.ifMinimumPaid()!! shouldBe (3_180.40 * 0.0369 plusOrMinus 0.001)
+    }
+
+    @Test
+    fun `once the minimum is paid there's no late fee, only interest on the rest`() {
+        val terms = CardBillTerms(total = 640.25, minimum = 100.0, lateFee = 131.25, monthlyRatePercent = 3.69)
+        val statement = CardStatement.Due(left = 540.25, dueDate = due, terms = terms)
+
+        statement.ifNotPaid()!! shouldBe (540.25 * 0.0369 plusOrMinus 0.001)
+        statement.ifMinimumPaid() shouldBe null
+    }
+
+    @Test
+    fun `with only the late fee known, or nothing`() {
+        val feeOnly = CardBillTerms(total = 80.0, minimum = null, lateFee = 241.50, monthlyRatePercent = null)
+
+        CardStatement.Due(80.0, due, feeOnly).ifNotPaid() shouldBe 241.50
+        CardStatement.Due(80.0, due, feeOnly).ifMinimumPaid() shouldBe null
+        CardStatement.Due(80.0, due, terms = null).ifNotPaid() shouldBe null
     }
 
     @Test

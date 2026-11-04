@@ -59,7 +59,7 @@ class ReminderRulesTest {
 
     @Test
     fun `reminds of what's left of the statement, by its due date`() {
-        val statement = CardStatement.Due(left = 640.25, dueDate = LocalDate.of(2026, 11, 25))
+        val statement = CardStatement.Due(left = 640.25, dueDate = LocalDate.of(2026, 11, 25), terms = null)
 
         val reminder = reminder(LocalDate.of(2026, 11, 24), owed = 2_040.25, statement = statement)!!
 
