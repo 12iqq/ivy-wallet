@@ -8,8 +8,9 @@ on:
       - main
     paths:
       - desktop/**
-      # the report maths it shares with the phone app
+      # the report and credit card maths it shares with the phone app
       - feature/insights/**
+      - shared/data/model/**
       - .github/workflows/desktop.yml
   workflow_dispatch:
 

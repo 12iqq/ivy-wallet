@@ -88,7 +88,6 @@ data class CardView(
     val owed: Double,
     /** Of the credit limit, 0 to 1; null without a limit */
     val used: Double?,
-    val nextDue: LocalDate?,
 )
 
 data class OverviewView(
@@ -228,12 +227,12 @@ object Reports {
                 .sumOf { it.balance },
             accounts = ledger.accounts.filter { !it.creditCard },
             cards = ledger.accounts.filter { it.creditCard }.map { card ->
-                val owed = (-card.balance).coerceAtLeast(0.0)
+                // not coerceAtLeast: that leaves the -0.0 of an empty card, written as "-0.00"
+                val owed = maxOf(-card.balance, 0.0)
                 CardView(
                     account = card,
                     owed = owed,
                     used = card.creditLimit?.takeIf { it > 0 }?.let { (owed / it).coerceIn(0.0, 1.0) },
-                    nextDue = card.paymentDueDay?.let { nextDue(it, today) },
                 )
             },
             months = months,
@@ -262,13 +261,4 @@ object Reports {
     /** Active ones first, then by what they cost a month. */
     fun recurring(ledger: Ledger, today: LocalDate): List<RecurringCharge> =
         RecurringCharges.find(ledger.charges, today, ledger.plannedNames)
-
-    /** The next due date on [day] of the month, today or later; short months use their last day. */
-    fun nextDue(day: Int, today: LocalDate): LocalDate {
-        val thisMonth = YearMonth.from(today)
-        val due = thisMonth.atDay(day.coerceIn(1, thisMonth.lengthOfMonth()))
-        if (!due.isBefore(today)) return due
-        val next = thisMonth.plusMonths(1)
-        return next.atDay(day.coerceIn(1, next.lengthOfMonth()))
-    }
 }

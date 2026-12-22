@@ -51,6 +51,8 @@ object SampleData {
                 // the shop as a card's SMS would name it
                 bankDetails = if (account == "card") title?.uppercase()?.plus(" DUBAI AE") else null,
                 dateTime = date.atTime(12, 0).toInstant(zone).toEpochMilli(),
+                dueDate = null,
+                paidForDateTime = null,
                 categoryId = category?.let(::CategoryId),
                 recurringRuleId = null,
                 isDeleted = null,
@@ -132,7 +134,7 @@ object SampleData {
             accounts = listOf(
                 account("bank", "Bank", IVY, order = 0.0),
                 account("cash", "Cash", GREEN, order = 1.0),
-                account("card", "Credit card", RED, order = 2.0, creditLimit = 15_000.0, dueDay = 28),
+                account("card", "Credit card", RED, order = 2.0, creditLimit = 15_000.0, statementDay = 5, dueDay = 28),
             ),
             categories = listOf(
                 "groceries" to "Groceries",
@@ -166,6 +168,7 @@ object SampleData {
         color: Int,
         order: Double,
         creditLimit: Double? = null,
+        statementDay: Int? = null,
         dueDay: Int? = null,
     ): BackupAccount = BackupAccount(
         id = AccountId(id),
@@ -176,6 +179,7 @@ object SampleData {
         includeInBalance = null,
         accountType = creditLimit?.let { "CREDIT_CARD" },
         creditLimit = creditLimit,
+        statementDay = statementDay,
         paymentDueDay = dueDay,
         isDeleted = null,
     )
