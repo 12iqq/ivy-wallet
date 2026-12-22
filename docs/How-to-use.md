@@ -38,11 +38,15 @@
    when Android asks. On Android 13 or newer you may first need **Settings → Apps → Ivy Wallet UAE → ⋮ → Allow
    restricted settings**.
 2. Under **My banks & cards**, turn on the banks you use. Only messages from those banks are read.
-3. Link your cards and accounts. Tap a bank, then **Add a link**:
-   - **1. Which messages?** One card or account by its last 4 digits, or **Everything else** from that bank.
-   - **2. Which account do they go to?** Pick the account in the app, then tap **Add link**.
+3. Type in your cards. Turning a bank on opens a window for this, and **Edit** opens it again later. Under **Add a card
+   or account**:
+   - **1. Which card or account at the bank?** Type its last 4 digits, or choose **Everything else** for the bank's
+     other messages, like the ones about your current account.
+   - **2. Which account in Ivy does it go to?** Pick it, then tap **Add**.
 
-   You can also skip this: the first purchase of a card asks which account it goes to, and that's remembered.
+   Add as many as you like. There are no card numbers built into the app: it only knows the ones you type in, and they
+   stay on your phone. You can also skip this step. Then a card's first purchase asks which account it goes to, and
+   that's remembered.
 4. New transactions wait in **Review transactions**. Open it from the notification, or from the menu at the top right
    (**Auto-add**). Check the name, category and account, then add or skip each one, or use **Add all**.
 5. If you'd rather not check them first, turn on **Add without review**.
@@ -62,20 +66,22 @@ A few things it does on its own:
   branch of the same chain. When it can't tell, the notification asks, with a button for each category.
 - At a place you haven't been to, it goes by the name: a restaurant, a pharmacy or a supermarket gets the category you
   keep those in.
-- When money moves between two of your own accounts, like paying your card from your bank, both banks send a message.
-  The two become one transfer.
+- When you pay a credit card, your bank's text about it is enough. The payment goes to the card with exactly that much
+  to pay (its bill, or everything you owe on it), so you don't have to wait for the card's own text, which can take a
+  day. If no card fits, or two do, it waits in **Review transactions** for the card's text, or for you to choose.
+- When money moves between two of your own accounts, both banks send a message. The two become one transfer.
 - Transactions that look like something you already entered are marked as possible duplicates.
 
 ### More than one card
 
-- **A supplementary card** shares the main card's limit, so link it to the main card's account. An account can have
-  as many cards as you like.
-- **Two separate cards at one bank:** make a credit card account for each, and link each card by its last 4 digits.
+- **A supplementary card** shares the main card's limit, so add its last 4 digits to the main card's account. An
+  account can have as many cards as you like.
+- **Two separate cards at one bank:** make a credit card account for each, and add each card by its last 4 digits.
 - **A new or replaced card** doesn't need setting up. Its first purchase waits in **Review transactions** and asks
-  which account it goes to. Choose it once: the card is linked, and its other waiting purchases go there too.
+  which account it goes to. Choose it once: it's remembered, and the card's other waiting purchases go there too.
 - **Texts that don't say which card it was**, like Emirates Islamic's payment and statement texts: with two cards, the
-  app goes by the amount and the due date. When those don't tell, the text goes to the card linked to **Everything
-  else**, or a payment waits for you to choose.
+  app goes by the amount and the due date. When those don't tell, the text goes to the card you chose for
+  **Everything else**, or a payment waits for you to choose.
 
 ### Google Wallet and statements
 
@@ -113,7 +119,7 @@ statement says which day it closes on.
 
 Under the bill to pay next, the card's page says about how much paying late would add: the late fee and a month's
 interest. It uses the late fee your bank's statement text names, else the bank's published one. ADCB's, Emirates
-Islamic's and ADIB's are built in, for cards you've linked under **My banks & cards**.
+Islamic's and ADIB's are built in, for cards you've added under **My banks & cards**.
 
 ### Statement texts
 
@@ -121,8 +127,9 @@ Most banks also text you each card statement: the amount due and the due date. W
 bank's amount and date, and a planned payment into the card waits under **Upcoming** on the home screen until the due
 date. It's paid from the account you paid that card from last time.
 
-When your payment to the card comes in through auto-add, the statement is marked paid. A smaller payment lowers what's
-left. If you pay the card some other way, tap **Pay** on the planned payment instead of adding a separate transfer.
+When your payment to the card comes in through auto-add, from your bank's text or the card's, the statement is marked
+paid. A smaller payment lowers what's left. If you pay the card some other way, tap **Pay** on the planned payment
+instead of adding a separate transfer.
 
 The app reads ADCB's billing alerts and Emirates Islamic's mini statements so far. If your bank's statement texts aren't
 picked up, [open an issue](https://github.com/12iqq/ivy-wallet/issues/new/choose) with one of them (numbers changed)
@@ -168,8 +175,11 @@ changed) and I'll add it.
 - On a new phone, install the app and use **Settings → Import data** with your backup file.
 
 The backup has your accounts, transactions, categories, budgets, planned payments, loans, tags and SEWA bills. It
-doesn't have the auto-add setup (your banks and card links), your notification choices or the transaction look, so set
-those again after importing.
+doesn't have the auto-add setup (your banks and cards), your notification choices or the transaction look, so set those
+again after importing.
+
+Updating the app is different: it keeps everything, your settings too. Open the new APK and tap **Update**. Don't
+uninstall the old version first, because that deletes what's on the phone.
 
 The daily backup is also what the Windows app reads, so you can see your reports on your computer. Save it in Google
 Drive, then click **Connect Google Drive** in the Windows app and choose it. The

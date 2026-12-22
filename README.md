@@ -21,12 +21,14 @@ take a look.
   this statement, and what's left when you pay the card off
 - Pay a card early and it says that month is cleared: what you buy after that is due with the next bill. A small note
   says what paying late would cost ([how it works](docs/How-to-use.md#card-bills))
-- Card statements your bank sends by SMS become planned payments, and are marked paid when you pay them
-  ([which banks](docs/How-to-use.md#statement-texts))
+- Card statements your bank sends by SMS become planned payments, and are marked paid when your bank texts that you
+  paid the card ([which banks](docs/How-to-use.md#statement-texts))
 - Transactions added from your bank's SMS alerts and from Google Wallet payments. You check them in a list first, or
   have them added straight away.
 - Works with DIB, ADCB, Emirates NBD, FAB, Mashreq, RAKBANK, Emirates Islamic, ADIB, Liv, Wio, Tabby, Tamara and
   [more](docs/How-to-use.md#banks)
+- As many cards as you have: type in the last 4 digits of each and choose its account. Supplementary cards and two
+  cards at the same bank work too ([how](docs/How-to-use.md#more-than-one-card))
 - It remembers what you call each shop and which category it goes in, by amount where one place sells different things
   (fuel or snacks at a petrol station)
 - Utility bills from SEWA's texts: electricity, water and gas, bill by bill, and each bill can wait as a planned
@@ -44,7 +46,7 @@ take a look.
 ## Install
 
 1. Download `IvyWalletUAE-vX.Y.Z.apk` from the [latest release](https://github.com/12iqq/ivy-wallet/releases/latest)
-   and open it. Updates install over the old version and keep your data.
+   and open it. Updates install over the old version and keep your data and settings, so don't uninstall it first.
 2. The app isn't on the Play Store, so Play Protect may warn you. Tap **More details → Install anyway**. If that option
    isn't there, turn off **Play Store → Play Protect → ⚙ → Scan apps with Play Protect**, install, then turn it back on.
 3. To let it read bank SMS on Android 13 or newer, first go to **Settings → Apps → Ivy Wallet UAE → ⋮ → Allow
