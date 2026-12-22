@@ -83,6 +83,8 @@ object CaptureLogic {
     /** A plain card charge only joins a transfer it's close to (a top-up's charge comes within the hour). */
     private val ChargeWindow: Duration = Duration.ofHours(6)
 
+    private val Numbers = Regex("""\d[\d.,]*""")
+
     private val PairableStatuses = setOf(
         CapturedTransactionEntity.STATUS_PENDING,
         CapturedTransactionEntity.STATUS_ADDED,
@@ -213,12 +215,13 @@ object CaptureLogic {
      * The earlier message about the same money as [new] when it moved between two of your
      * accounts: the bank's "card payment" and the card's "payment received", or a wallet top-up
      * and the card charge for it. Same amount, the other direction, another of your accounts,
-     * and one of the two reads as a transfer.
+     * and one of the two reads as a transfer. The two are worded differently: the same words again
+     * are a second payment, of the same amount to another card.
      */
     fun otherHalf(new: CapturedTransactionEntity, recent: List<CapturedTransactionEntity>): CapturedTransactionEntity? {
         val accountId = new.accountId ?: return null
         return recent
-            .filter { it.id != new.id && it.status in PairableStatuses }
+            .filter { it.id != new.id && it.status in PairableStatuses && wording(it) != wording(new) }
             .filter { abs(it.amount - new.amount) < AmountTolerance }
             .filter { it.currency.equals(new.currency, ignoreCase = true) }
             .filter { other ->
@@ -235,6 +238,9 @@ object CaptureLogic {
             .minByOrNull { apart(it, new) }
     }
 
+    /** The text without its amounts, dates and card numbers. */
+    private fun wording(captured: CapturedTransactionEntity): String = captured.rawText.replace(Numbers, "#")
+
     private fun pairingWindow(new: CapturedTransactionEntity, other: CapturedTransactionEntity): Duration {
         val readsAsTransfer = new.isTransfer || other.type != TransactionType.TRANSFER && other.isTransfer
         return if (readsAsTransfer) TransferWindow else ChargeWindow
@@ -242,6 +248,10 @@ object CaptureLogic {
 
     private fun apart(a: CapturedTransactionEntity, b: CapturedTransactionEntity): Duration =
         Duration.between(a.receivedAt, b.receivedAt).abs()
+
+    /** Your bank's "… debited … for Card Payment": money that left for one of your credit cards. */
+    fun paysCard(captured: CapturedTransactionEntity): Boolean = captured.isTransfer &&
+        captured.type == TransactionType.EXPENSE && captured.merchant.orEmpty().contains("card", ignoreCase = true)
 
     /** From the account the money left to the one it reached, for [new] and its [other] half. */
     fun transferAccounts(new: CapturedTransactionEntity, other: CapturedTransactionEntity): Pair<UUID, UUID>? {

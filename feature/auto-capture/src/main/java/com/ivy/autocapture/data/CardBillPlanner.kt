@@ -12,10 +12,13 @@ import com.ivy.data.db.dao.read.TransactionDao
 import com.ivy.data.db.dao.write.WritePlannedPaymentRuleDao
 import com.ivy.data.db.dao.write.WriteTransactionDao
 import com.ivy.data.db.entity.AccountEntity
+import com.ivy.data.db.entity.CapturedTransactionEntity
 import com.ivy.data.db.entity.PlannedPaymentRuleEntity
 import com.ivy.data.db.entity.TransactionEntity
 import com.ivy.data.model.CardBillTerms
+import com.ivy.data.model.CreditCardDetails
 import com.ivy.domain.cards.CardBillTermsStore
+import com.ivy.domain.cards.CardStatements
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -44,6 +47,7 @@ class CardBillPlanner @Inject constructor(
     private val accountDao: AccountDao,
     private val settingsDao: SettingsDao,
     private val termsStore: CardBillTermsStore,
+    private val cardStatements: CardStatements,
 ) {
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
@@ -102,16 +106,41 @@ class CardBillPlanner @Inject constructor(
     /** What the card owed [at] that time, going by its transactions here. */
     private suspend fun owed(cardId: UUID, at: Instant): Double {
         fun List<TransactionEntity>.before(): List<TransactionEntity> = filter { it.dateTime?.isAfter(at) == false }
-        val spent = transactionDao.findAllByAccount(cardId).before()
-            .sumOf { if (it.type == TransactionType.INCOME) -it.amount else it.amount }
+        val spent = transactionDao.findAllByAccount(cardId).before().sumOf { it.spent() }
         val paid = transactionDao.findAllTransfersToAccount(cardId).before().sumOf { it.toAmount ?: it.amount }
         return spent - paid
     }
 
-    /** Which of these [cards] (account ids) a payment of [amount] is for: the only one with that much to pay. */
-    suspend fun cardPaid(cards: List<String>, amount: Double): String? = cards.singleOrNull { card ->
-        val cardId = runCatching { UUID.fromString(card) }.getOrNull()
-        cardId != null && pendingBills(cardId).any { CardBillRules.isAll(amount, it.toAmount ?: it.amount) }
+    /** What it added to the amount owed on its card: a refund takes off. */
+    private fun TransactionEntity.spent(): Double = if (type == TransactionType.INCOME) -amount else amount
+
+    /**
+     * Which of these [cards] (account ids) a [payment] that doesn't say so is for: the only one with
+     * exactly that much to pay.
+     */
+    suspend fun cardPaid(cards: Collection<String>, payment: CapturedTransactionEntity): String? {
+        val base = baseCurrency()
+        return accountDao.findAll()
+            .filter { it.id.toString() in cards && (it.currency ?: base).equals(payment.currency, ignoreCase = true) }
+            .singleOrNull { card ->
+                toPay(card, payment.receivedAt).any { CardBillRules.isAll(payment.amount, it) }
+            }
+            ?.id?.toString()
+    }
+
+    /**
+     * What you'd pay a card: its planned bill, what's left of its statement, or all that's owed on it.
+     * Its bank can show the last days' purchases late, so also what it owed before each of them.
+     */
+    private suspend fun toPay(card: AccountEntity, at: Instant): List<Double> {
+        val details = CreditCardDetails(card.creditLimit, card.statementDay, card.paymentDueDay)
+        val statement = cardStatements.of(card.id, details, at.atZone(zone)).toPay
+        val lately = at.minus(ShownLate)..at
+        val lastPurchases = transactionDao.findAllByAccount(card.id)
+            .filter { it.dateTime?.let { time -> time in lately } == true }
+            .sortedByDescending { it.dateTime }
+        return pendingBills(card.id).map { it.toAmount ?: it.amount } + listOfNotNull(statement?.left) +
+            lastPurchases.runningFold(owed(card.id, at)) { left, purchase -> left - purchase.spent() }
     }
 
     private suspend fun save(bill: CardBill, card: AccountEntity, payer: Payer, ruleId: UUID) {
@@ -259,6 +288,9 @@ class CardBillPlanner @Inject constructor(
 
         /** Payments made earlier than this before a bill's due date are for an older statement. */
         val PaymentWindow: Duration = Duration.ofDays(30)
+
+        /** How long a purchase can take to show in the card's bank app. */
+        val ShownLate: Duration = Duration.ofDays(3)
 
         /** A statement and what the app has for the card can differ by a fee or a late purchase. */
         const val AboutAsMuch = 0.05

@@ -24,6 +24,8 @@ import com.ivy.data.repository.fake.fakeRepositoryMemoFactory
 import com.ivy.data.repository.mapper.AccountMapper
 import com.ivy.data.repository.mapper.TransactionMapper
 import com.ivy.domain.cards.CardBillTermsStore
+import com.ivy.domain.cards.CardCostsSource
+import com.ivy.domain.cards.CardStatements
 import com.ivy.domain.utilities.UtilityBillPlanner
 import com.ivy.domain.utilities.UtilityBillReader
 import com.ivy.wallet.domain.deprecated.logic.currency.ExchangeRatesLogic
@@ -123,6 +125,11 @@ class CaptureProcessorTest {
             accountDao = accounts,
             settingsDao = settings,
             termsStore = CardBillTermsStore(prefs),
+            cardStatements = CardStatements(
+                transactionDao = transactions,
+                termsStore = CardBillTermsStore(prefs),
+                costsSource = mockk<CardCostsSource> { every { of(any()) } returns null },
+            ),
         ),
         dispatchers = TestDispatchersProvider,
     )
@@ -300,6 +307,7 @@ class CaptureProcessorTest {
         verify {
             notifications.waiting(
                 item,
+                null,
                 match { choices ->
                     choices.toSet() == setOf(
                         CategoryChoice(groceries.id, groceries.name),
@@ -364,6 +372,190 @@ class CaptureProcessorTest {
         processor.onMessage("EI SMS", paid("150.00"), now.plusSeconds(120))!!.accountId shouldBe null
     }
 
+    /** Your bank's text about paying a card: it doesn't say which. */
+    private fun bankPaidCard(amount: String, balance: String = "4,000.00") = "AED $amount has been debited from " +
+        "A/C No. 012-345-678XXXX-01 for Card Payment. Available balance is AED $balance"
+
+    /** Emirates Islamic's, about a day later: nor does this. */
+    private fun eibReceived(amount: String) = "This is to confirm receipt of your payment of AED $amount towards " +
+        "your Credit Card starting with 512345  on 12/03/2026. Available limit is   AED 9,400.00."
+
+    private suspend fun transfers(): List<TransactionEntity> =
+        listOf(adibCard, adcbCard, firstEibCard, secondEibCard)
+            .flatMap { transactions.findAllTransfersToAccount(it.id) }
+            .filter { it.dateTime != null }
+
+    @Test
+    fun `your bank's card payment pays the card that owes that much, without waiting for the card's text`() = runTest {
+        setUp(link("dib", null, current), link("eib", "1111", firstEibCard), link("adib", "1234", adibCard))
+        captureConfig = captureConfig.copy(addWithoutReview = true)
+        bought("PALM GRILL", 212.35, dining, "Dinner", on = firstEibCard)
+        bought("SEA SPICE", 480.10, dining, "Dinner", on = adibCard)
+
+        val payment = processor.onMessage("DIB-SMS", bankPaidCard("212.35"), now)!!
+
+        val paid = added(waiting(payment.id).transactionId)
+        paid.type shouldBe TransactionType.TRANSFER
+        paid.accountId shouldBe current.id
+        paid.toAccountId shouldBe firstEibCard.id
+        paid.toAmount shouldBe 212.35
+        verify { notifications.added(any(), "Current account → First EIB card", emptyList()) }
+
+        // the card's own text is that same payment
+        processor.onMessage("EI SMS", eibReceived("212.35"), now.plus(Duration.ofHours(26)))
+        transfers() shouldBe listOf(paid)
+        captured.findPending() shouldBe emptyList()
+    }
+
+    @Test
+    fun `with review on, it waits with both accounts filled in`() = runTest {
+        setUp(link("dib", null, current), link("eib", "1111", firstEibCard))
+        bought("PALM GRILL", 212.35, dining, "Dinner", on = firstEibCard)
+
+        val payment = processor.onMessage("DIB-SMS", bankPaidCard("212.35"), now)!!
+
+        captured.findPending() shouldBe listOf(payment)
+        payment.type shouldBe TransactionType.TRANSFER
+        payment.accountId shouldBe current.id
+        payment.toAccountId shouldBe firstEibCard.id
+        verify { notifications.waiting(payment, "Current account → First EIB card", emptyList()) }
+    }
+
+    @Test
+    fun `a card payment that fits no card, or two, waits for you or for the card's text`() = runTest {
+        setUp(link("dib", null, current), link("eib", "1111", firstEibCard))
+        captureConfig = captureConfig.copy(addWithoutReview = true)
+        bought("PALM GRILL", 212.35, dining, "Dinner", on = firstEibCard)
+        bought("SEA SPICE", 90.0, dining, "Dinner", on = adibCard)
+        bought("SEA SPICE", 90.0, dining, "Dinner", on = adcbCard)
+
+        // paid in part: the card's text says which one it was
+        val part = processor.onMessage("DIB-SMS", bankPaidCard("100.00"), now)!!
+        part.type shouldBe TransactionType.EXPENSE
+        processor.onMessage("EI SMS", eibReceived("100.00"), now.plus(Duration.ofHours(26)))
+        transfers().single().toAccountId shouldBe firstEibCard.id
+
+        // either of two
+        processor.onMessage("DIB-SMS", bankPaidCard("90.00"), now)!!.toAccountId shouldBe null
+        // and these aren't about paying a card
+        bought("PALM GRILL", 1_250.0, dining, "Party", on = adibCard)
+        processor.onMessage(
+            "DIB-SMS",
+            "AED 1,340.00 has been drawn from A/C No. 012-345-678XXXX-01 as OWN ACCOUNT TRNSFER.",
+            now,
+        )!!.toAccountId shouldBe null
+        processor.onMessage(
+            "DIB-SMS",
+            "Online Purchase of AED 1,340.00 from a/c no. 012-345-6789***-01 on 11-MAR-2026 15:30 from " +
+                "HAPPY CARD SHOP. Available balance is AED 2,660.00",
+            now,
+        )!!.let {
+            it.merchant shouldBe "HAPPY CARD SHOP"
+            it.type shouldBe TransactionType.EXPENSE
+        }
+        transfers().size shouldBe 1
+    }
+
+    @Test
+    fun `a top-up is a transfer from the card it names`() = runTest {
+        setUp(link("tabby", null, current), link("adib", "1234", adibCard))
+        captureConfig = captureConfig.copy(enabledBankIds = captureConfig.enabledBankIds + "tabby")
+
+        processor.onMessage(
+            "Tabby",
+            "AED 500 was added to your account using card ending 1234. Your new balance is AED 836.10.",
+            now,
+        )!!.let {
+            it.type shouldBe TransactionType.TRANSFER
+            it.accountId shouldBe adibCard.id
+            it.toAccountId shouldBe current.id
+        }
+    }
+
+    @Test
+    fun `a card doesn't pay itself`() = runTest {
+        // the bank's other texts go to its credit card, for want of its current account
+        setUp(link("dib", null, adibCard))
+        bought("PALM GRILL", 212.35, dining, "Dinner", on = adibCard)
+
+        processor.onMessage("DIB-SMS", bankPaidCard("212.35"), now)!!.let {
+            it.type shouldBe TransactionType.EXPENSE
+            it.toAccountId shouldBe null
+        }
+    }
+
+    @Test
+    fun `two cards of a bank, paid from another bank whose text came first`() = runTest {
+        setUp(link("eib", "1111", firstEibCard), link("eib", "2222", secondEibCard), link("dib", null, current))
+        captureConfig = captureConfig.copy(addWithoutReview = true)
+        bought("PALM GRILL", 300.0, dining, "Dinner", on = firstEibCard)
+        bought("SEA SPICE", 700.0, dining, "Dinner", on = secondEibCard)
+        processor.onMessage("DIB-SMS", bankPaidCard("700.00"), now)
+
+        // the card doesn't owe it any more, and this text doesn't say which card it was
+        processor.onMessage("EI SMS", eibReceived("700.00"), now.plus(Duration.ofHours(26)))
+
+        transfers().single().toAccountId shouldBe secondEibCard.id
+        captured.findPending() shouldBe emptyList()
+
+        // paid in part, neither text says which card: it asks
+        processor.onMessage("DIB-SMS", bankPaidCard("150.00"), now)
+        processor.onMessage("EI SMS", eibReceived("150.00"), now.plusSeconds(60))!!.accountId shouldBe null
+        // a purchase isn't a payment, even of what a card owes
+        processor.onMessage("EI SMS", "Your Credit Card was charged AED 300.00 at PALM GRILL.", now)!!.let {
+            it.type shouldBe TransactionType.EXPENSE
+            it.accountId shouldBe null
+        }
+    }
+
+    @Test
+    fun `the same amount to two cards is two payments`() = runTest {
+        setUp(link("dib", null, current), link("eib", "1111", firstEibCard))
+        bought("PALM GRILL", 500.0, dining, "Dinner", on = firstEibCard)
+        val first = processor.onMessage("DIB-SMS", bankPaidCard("500.00", balance = "1,400.00"), now)!!
+        processor.add(first, current.id, categoryId = null, title = null, toAccountId = firstEibCard.id)
+        bought("SEA SPICE", 500.0, dining, "Dinner", on = adibCard)
+
+        val second = processor.onMessage("DIB-SMS", bankPaidCard("500.00", balance = "900.00"), now.plusSeconds(60))!!
+
+        second.toAccountId shouldBe adibCard.id
+        captured.findPending() shouldBe listOf(second)
+    }
+
+    @Test
+    fun `a card payment you typed in yourself is pointed out in review`() = runTest {
+        setUp(link("dib", null, current), link("eib", "1111", firstEibCard))
+        captureConfig = captureConfig.copy(addWithoutReview = true)
+        bought("PALM GRILL", 212.35, dining, "Dinner", on = firstEibCard)
+        val typed = TransactionEntity(
+            accountId = current.id,
+            type = TransactionType.TRANSFER,
+            amount = 212.35,
+            toAccountId = firstEibCard.id,
+            toAmount = 212.35,
+            dateTime = now.minusSeconds(600),
+        )
+        transactions.save(typed)
+
+        val fromBank = processor.onMessage("DIB-SMS", bankPaidCard("212.35"), now)!!
+        processor.isPossibleDuplicate(fromBank) shouldBe true
+        processor.dismiss(fromBank.id)
+        val atCard = processor.onMessage("EI SMS", eibReceived("212.35"), now.plus(Duration.ofHours(26)))!!
+        processor.isPossibleDuplicate(atCard) shouldBe true
+
+        transfers() shouldBe listOf(typed)
+        // another amount isn't
+        processor.isPossibleDuplicate(atCard.copy(amount = 212.0)) shouldBe false
+        processor.isPossibleDuplicate(fromBank.copy(amount = 212.0)) shouldBe false
+        // sent from an account in another currency: what reached the card counts
+        transactions.save(typed.copy(amount = 57.82))
+        processor.isPossibleDuplicate(atCard) shouldBe true
+        transactions.save(typed)
+        // nor is one from another account, or an ordinary purchase
+        processor.isPossibleDuplicate(fromBank.copy(accountId = adibCard.id)) shouldBe false
+        processor.isPossibleDuplicate(fromBank.copy(isTransfer = false)) shouldBe false
+    }
+
     @Test
     fun `testing a message shows where it would go, without saving anything`() = runTest {
         setUp(link("adib", "1234", adibCard))
@@ -379,6 +571,9 @@ class CaptureProcessorTest {
                 it.title shouldBe "Weekly shopping"
             }
         }
+
+        captureConfig = captureConfig.copy(links = captureConfig.links + link("dib", null, current))
+        processor.preview("DIB-SMS", bankPaidCard("60.00"))!!.account shouldBe "Current account → ADIB card"
         captured.findPending() shouldBe emptyList()
     }
 }
