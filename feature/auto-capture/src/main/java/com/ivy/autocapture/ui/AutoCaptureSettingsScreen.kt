@@ -496,6 +496,17 @@ private fun BankRow(
                 )
             }
         }
+        if (enabled && links.isEmpty()) {
+            Text(
+                modifier = Modifier
+                    .padding(start = 44.dp)
+                    .clip(UI.shapes.rFull)
+                    .clickable { onEdit() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                text = stringResource(R.string.add_your_cards),
+                style = UI.typo.c.style(color = Ivy, fontWeight = FontWeight.Bold)
+            )
+        }
         if (enabled && links.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             links.forEach { link ->
@@ -699,6 +710,13 @@ private fun BoxWithConstraintsScope.BankModal(
         }
 
         StepTitle(stringResource(R.string.link_step_account))
+        if (target == LinkTarget.Card) {
+            Text(
+                modifier = Modifier.padding(start = 32.dp, end = 32.dp, bottom = 4.dp),
+                text = stringResource(R.string.link_step_account_desc),
+                style = UI.typo.c.style(color = UI.colors.gray, fontWeight = FontWeight.Medium)
+            )
+        }
         accounts.forEach { option ->
             AccountOption(account = option, selected = option.id == account?.id) { account = option }
         }
