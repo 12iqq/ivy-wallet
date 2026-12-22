@@ -35,16 +35,23 @@ class CaptureNotifications @Inject constructor(
     private val appStarter: AppStarter,
     private val sharedPrefs: SharedPrefs,
 ) {
-    /** A transaction waiting for review; [choices] when its category could be either. */
-    fun waiting(captured: CapturedTransactionEntity, choices: List<CategoryChoice> = emptyList()) {
+    /**
+     * A transaction waiting for review; [choices] when its category could be either, [accounts]
+     * ("Current account → ADIB card") when it's a transfer.
+     */
+    fun waiting(
+        captured: CapturedTransactionEntity,
+        accounts: String?,
+        choices: List<CategoryChoice> = emptyList(),
+    ) {
         if (!enabled()) return
         val notification = base(
             title = context.getString(R.string.new_bank_transaction),
             text = context.getString(
-                R.string.new_bank_transaction_text,
+                if (accounts == null) R.string.new_bank_transaction_text else R.string.new_bank_transfer_text,
                 captured.currency,
                 captured.amount.format(captured.currency),
-                place(captured)
+                accounts ?: place(captured)
             ) + question(choices),
             openReview = true,
         )

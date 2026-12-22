@@ -266,7 +266,7 @@ class CaptureLogicTest {
     ) = CapturedTransactionEntity(
         source = CapturedTransactionEntity.SOURCE_SMS,
         sender = "bank",
-        rawText = "",
+        rawText = type.name,
         bankId = "bank",
         type = type,
         amount = amount,
@@ -326,6 +326,21 @@ class CaptureLogicTest {
         CaptureLogic.otherHalf(charge, listOf(transfer)) shouldBe transfer
         // but a charge of the same amount days later is a new purchase
         CaptureLogic.otherHalf(charge.copy(receivedAt = noon.plus(Duration.ofDays(2))), listOf(transfer)) shouldBe null
+    }
+
+    @Test
+    fun `the same words again are a second payment, not the other half of the first`() {
+        fun paid(balance: String) = "AED 500.00 has been debited from A/C No. 012-345-678XXXX-01 for " +
+            "Card Payment. Available balance is AED $balance"
+        // your bank's text was enough to know the card
+        val first = captured(TransactionType.TRANSFER, bank, 500.0, noon, isTransfer = true, toAccount = card)
+            .copy(rawText = paid("1,400.00"))
+        val second = captured(TransactionType.EXPENSE, bank, 500.0, noon.plusSeconds(60), isTransfer = true)
+            .copy(rawText = paid("900.00"))
+        val atCard = captured(TransactionType.INCOME, card, 500.0, noon.plusSeconds(120), isTransfer = true)
+
+        CaptureLogic.otherHalf(second, listOf(first)) shouldBe null
+        CaptureLogic.otherHalf(atCard, listOf(first)) shouldBe first
     }
 
     @Test

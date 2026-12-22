@@ -8,9 +8,12 @@ import com.ivy.data.db.dao.fake.FakePlannedPaymentDao
 import com.ivy.data.db.dao.fake.FakeSettingsDao
 import com.ivy.data.db.dao.fake.FakeTransactionDao
 import com.ivy.data.db.entity.AccountEntity
+import com.ivy.data.db.entity.CapturedTransactionEntity
 import com.ivy.data.db.entity.TransactionEntity
 import com.ivy.data.model.CardBillTerms
 import com.ivy.domain.cards.CardBillTermsStore
+import com.ivy.domain.cards.CardCostsSource
+import com.ivy.domain.cards.CardStatements
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
@@ -68,6 +71,11 @@ class CardBillPlannerTest {
         accountDao = accounts,
         settingsDao = FakeSettingsDao(),
         termsStore = termsStore,
+        cardStatements = CardStatements(
+            transactionDao = transactions,
+            termsStore = termsStore,
+            costsSource = mockk<CardCostsSource> { every { of(any()) } returns null },
+        ),
     )
 
     private val zone = ZoneId.systemDefault()
@@ -215,17 +223,105 @@ class CardBillPlannerTest {
         plannedFor(second) shouldBe emptyList()
     }
 
+    private suspend fun cardPaid(amount: Double, at: Instant = alertAt, currency: String = "AED"): String? =
+        planner.cardPaid(
+            cards = listOf(card.id.toString(), second.id.toString()),
+            payment = CapturedTransactionEntity(
+                source = CapturedTransactionEntity.SOURCE_SMS,
+                sender = "bank",
+                rawText = "",
+                bankId = "dib",
+                type = TransactionType.EXPENSE,
+                amount = amount,
+                currency = currency,
+                merchant = "Card Payment",
+                last4 = null,
+                isCreditCard = null,
+                receivedAt = at,
+                accountId = bank.id,
+                categoryId = null,
+                status = CapturedTransactionEntity.STATUS_PENDING,
+                transactionId = null,
+                fingerprint = "",
+                isTransfer = true,
+            )
+        )
+
     @Test
     fun `a payment that doesn't say which card is for the one with that much to pay`() = runTest {
         setUpTwoCards(*bothByTheirDigits)
-        val cards = listOf(card.id.toString(), second.id.toString())
         spend(on = second, amount = 700.0)
         planner.plan(unnamed, alertAt, today)
 
-        planner.cardPaid(cards, 690.0) shouldBe second.id.toString()
+        // its statement, or everything on it
+        cardPaid(690.0) shouldBe second.id.toString()
+        cardPaid(700.0) shouldBe second.id.toString()
         // paid in part, or for the card without a statement: that could be either
-        planner.cardPaid(cards, 200.0) shouldBe null
+        cardPaid(200.0) shouldBe null
+        // not 690 dirhams
+        cardPaid(690.0, currency = "USD") shouldBe null
+
+        // both have that much to pay
+        spend(on = card, amount = 690.0)
+        cardPaid(690.0) shouldBe null
     }
+
+    @Test
+    fun `also when its bank doesn't text the statement`() = runTest {
+        setUpTwoCards(*bothByTheirDigits)
+        accounts.save(card.copy(statementDay = 5, paymentDueDay = 25))
+        // on the statement of 4 October, and since
+        transactions.save(purchase(410.25, at(2026, 10, 1, 9)))
+        transactions.save(purchase(89.75, at(2026, 10, 6, 9)))
+
+        cardPaid(410.25, at = at(2026, 10, 12, 9)) shouldBe card.id.toString()
+        cardPaid(500.0, at = at(2026, 10, 12, 9)) shouldBe card.id.toString()
+        cardPaid(89.75, at = at(2026, 10, 12, 9)) shouldBe null
+        // what it owed then, not now
+        cardPaid(500.0, at = at(2026, 10, 5, 9)) shouldBe null
+    }
+
+    @Test
+    fun `and for one with an older bill, paid late`() = runTest {
+        setUpTwoCards(*bothByTheirDigits)
+        accounts.save(second.copy(statementDay = 31, paymentDueDay = 30))
+        spend(on = second, amount = 690.0)
+        planner.plan(unnamed, alertAt, today)
+        transactions.save(purchase(60.0, at(2026, 10, 20, 9)).copy(accountId = second.id))
+
+        // by November there's a new statement, for both amounts
+        cardPaid(750.0, at = at(2026, 11, 3, 9)) shouldBe second.id.toString()
+        cardPaid(690.0, at = at(2026, 11, 3, 9)) shouldBe second.id.toString()
+    }
+
+    @Test
+    fun `also what it owed before its last purchases, which its bank can show late`() = runTest {
+        setUpTwoCards(*bothByTheirDigits)
+        transactions.save(purchase(300.0, at(2026, 10, 1, 9)))
+        transactions.save(purchase(40.5, at(2026, 10, 6, 9)))
+        transactions.save(purchase(17.25, at(2026, 10, 7, 9)))
+
+        listOf(357.75, 340.5, 300.0).forEach { cardPaid(it) shouldBe card.id.toString() }
+        // a refund can show late too
+        transactions.save(purchase(7.5, at(2026, 10, 8, 9)).copy(type = TransactionType.INCOME))
+        listOf(350.25, 357.75, 340.5, 300.0).forEach { cardPaid(it) shouldBe card.id.toString() }
+        cardPaid(342.75) shouldBe null
+        // not without an earlier one of them only, nor long ago
+        cardPaid(317.25) shouldBe null
+        cardPaid(300.0, at = at(2026, 10, 20, 9)) shouldBe null
+
+        // paid already: what it owed before that is no longer to pay
+        transactions.save(transfer(340.5, at(2026, 10, 8, 10)))
+        cardPaid(340.5) shouldBe null
+        cardPaid(9.75) shouldBe card.id.toString()
+    }
+
+    private fun purchase(amount: Double, at: Instant) = TransactionEntity(
+        accountId = card.id,
+        type = TransactionType.EXPENSE,
+        amount = amount,
+        dateTime = at,
+    )
 
     @Test
     fun `a planned bill keeps what missing it would cost`() = runTest {
