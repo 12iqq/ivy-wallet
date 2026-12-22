@@ -101,7 +101,7 @@ class BankMessageParserTest {
             "Complete your AED 50 purchase at Dubai Pay on the Tabby app: https://example.com",
             "Your Amazon.ae payment of AED 53.00 will be charged to your card tomorrow.",
             "We've received your payment of AED 130.00",
-            "To complete your Tabby Cash Card payment at Lotus Cinemas for AED 44.13, confirm it in the Tabby app",
+            "To complete your Tabby Cash Card payment at Lotus Cinemas for AED 71.50, confirm it in the Tabby app",
         ).forEach { parse("Tabby", it) shouldBe null }
     }
 
