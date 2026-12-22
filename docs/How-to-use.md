@@ -41,6 +41,8 @@
 3. Link your cards and accounts. Tap a bank, then **Add a link**:
    - **1. Which messages?** One card or account by its last 4 digits, or **Everything else** from that bank.
    - **2. Which account do they go to?** Pick the account in the app, then tap **Add link**.
+
+   You can also skip this: the first purchase of a card asks which account it goes to, and that's remembered.
 4. New transactions wait in **Review transactions**. Open it from the notification, or from the menu at the top right
    (**Auto-add**). Check the name, category and account, then add or skip each one, or use **Add all**.
 5. If you'd rather not check them first, turn on **Add without review**.
@@ -52,14 +54,30 @@
 
 A few things it does on its own:
 
-- When you rename a shop (say "GALADARI ICE CREAM" to "Baskin Robbins") and pick a category, the next purchase from that
+- It fills in the account first, from the card, then the category, then the name. So if you use one card for the
+  business and another at home, the same supermarket gets the right category on each.
+- When you rename a shop (say "SNOWFLAKE ICE CREAM" to "Gelato") and pick a category, the next purchase from that
   shop gets the same name and category. The bank's original text stays under the transaction's bank details.
-- Where one place sells different things, like fuel or snacks at Emarat, a purchase gets the name and category of your
-  past purchases there for about the same amount, even at another branch of the same chain. When it can't tell, the
-  notification asks, with a button for each category.
+- Where one place sells different things, like fuel or snacks at Emarat, it goes by the amount too, even at another
+  branch of the same chain. When it can't tell, the notification asks, with a button for each category.
+- At a place you haven't been to, it goes by the name: a restaurant, a pharmacy or a supermarket gets the category you
+  keep those in.
 - When money moves between two of your own accounts, like paying your card from your bank, both banks send a message.
   The two become one transfer.
 - Transactions that look like something you already entered are marked as possible duplicates.
+
+### More than one card
+
+- **A supplementary card** shares the main card's limit, so link it to the main card's account. An account can have
+  as many cards as you like.
+- **Two separate cards at one bank:** make a credit card account for each, and link each card by its last 4 digits.
+- **A new or replaced card** doesn't need setting up. Its first purchase waits in **Review transactions** and asks
+  which account it goes to. Choose it once: the card is linked, and its other waiting purchases go there too.
+- **Texts that don't say which card it was**, like Emirates Islamic's payment and statement texts: with two cards, the
+  app goes by the amount and the due date. When those don't tell, the text goes to the card linked to **Everything
+  else**, or a payment waits for you to choose.
+
+### Google Wallet and statements
 
 To also catch tap-to-pay payments, turn on **Google Wallet payments** and allow notification access. If the bank sends
 an SMS for the same payment, it's only added once.
@@ -72,9 +90,13 @@ DIB, ADCB, Emirates Islamic, Emirates NBD, Liv., First Abu Dhabi Bank, Mashreq /
 Abu Dhabi Islamic Bank, Commercial Bank of Dubai, Wio, Ajman Bank, National Bank of Fujairah, Commercial Bank
 International, HSBC, Citibank, Tabby and Tamara.
 
-DIB, ADCB, Emirates Islamic and Tabby were tested with real messages. The others use a general reader that handles
-the usual "AED 25.00 spent at …" style, but may miss some messages. **Other bank** lets you add any sender name.
-**Test a message** shows how the app reads a message you paste in.
+DIB, ADCB, Emirates Islamic, Tabby and ADIB's card purchases were tested with real messages. The others use a general
+reader that handles the usual "AED 25.00 spent at …" style, but may miss some messages. **Other bank** lets you add any
+sender name. **Test a message** shows how the app reads a message you paste in, and which account, category and name it
+would get.
+
+The app reads SMS, not the notifications of your bank's own app. If your bank offers to replace its SMS alerts with app
+notifications, keep the SMS on.
 
 ## Card bills
 
@@ -88,8 +110,8 @@ A smaller payment lowers what's left. If you pay the card some other way, tap **
 adding a separate transfer.
 
 While a statement is due, a small note under it says about how much more you'd owe if you didn't pay it (the late fee
-and a month's interest) or paid only the minimum. It uses the late fee the statement names, else the bank's: ADCB's and
-Emirates Islamic's are built in.
+and a month's interest) or paid only the minimum. It uses the late fee the statement names, else the bank's: ADCB's,
+Emirates Islamic's and ADIB's are built in.
 
 The app reads ADCB's billing alerts and Emirates Islamic's mini statements so far. If your bank's statement texts aren't
 picked up, [open an issue](https://github.com/12iqq/ivy-wallet/issues/new/choose) with one of them (numbers changed)

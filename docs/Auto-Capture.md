@@ -26,19 +26,15 @@ so it's switched off (not just ignored) whenever it isn't needed.
 
 1. `BankSmsReceiver` gets every incoming SMS.
 2. `BankMessageRouter` finds the bank by sender id (only banks you selected).
-3. `GenericMessageParser` extracts amount, currency, merchant, card last 4 digits,
+3. `GenericMessageParser` extracts amount, currency, merchant, the card's last digits,
    debit/credit and ignores OTPs, declines, reminders and promos.
-4. `CaptureProcessor` links it to an Ivy account using the links made in
-   Settings → Auto-add → bank: the link for the message's last 4 digits, otherwise
-   the bank's *Everything else* link. Wallet notifications don't name the bank, so
-   they match the last 4 digits against the links of every bank. (Endings once typed
-   on accounts are copied into links automatically.)
-   Google Wallet notifications (optional, `WalletNotificationListener`) go
-   through the same steps; a purchase seen in both an SMS and a Wallet
-   notification within 15 minutes is captured once. It then
-   fills in the title and category of your past purchases there (see *Shop names* below),
-   flags possible duplicates of what you already entered manually and saves it
-   for review (or adds it straight away if *Add without review* is on).
+4. `CaptureProcessor` fills in the account, the category and the name, in that order (see
+   *The card, the category, the name* below), flags possible duplicates of what you already
+   entered manually and saves it for review (or adds it straight away if *Add without review*
+   is on).
+
+Google Wallet notifications (optional, `WalletNotificationListener`) go through the same steps; a
+purchase seen in both an SMS and a Wallet notification within 15 minutes is captured once.
 
 ## Adding / fixing a bank
 
@@ -47,8 +43,9 @@ All banks live in
 
 1. Add a `BankProfile` with an `id`, a display name and the SMS sender ids.
 2. Add it to `UaeBanks.all`.
-3. Paste a few real messages into
-   `feature/auto-capture/src/test/.../BankMessageParserTest.kt` and run the tests.
+3. Add a few of its messages to
+   `feature/auto-capture/src/test/.../BankMessageParserTest.kt` and run the tests. Keep the
+   wording, but make up the card numbers, amounts, dates, references and shops: the repo is public.
 4. Only if the generic parser gets it wrong, add a `MessagePattern` regex with named
    groups `amount`, `currency`, `merchant`, `last4` to the profile.
 
@@ -56,21 +53,57 @@ Without code changes you can also: enable **Other bank** and add any sender name
 or add extra sender names to an existing bank (Settings → bank → Edit), and use
 **Test a message** to see how a message is understood.
 
-## Shop names
+## The card, the category, the name
 
-A detected transaction keeps the bank's own name for the shop (`GALADARI ICE CREAM CO LLC`)
-in its **bank details** (`transactions.bankDetails`), shown read-only in the transaction
-editor; the description stays free for your own notes. `MerchantNames.key` reduces the name
-to what identifies the shop (`galadari ice cream`: no locations, company types or store
-numbers). For the next message, `CaptureProcessor` looks at your past purchases with matching
-bank details: at the very same shop, and at other shops of the same chain (`MerchantNames.sameChain`:
-the same distinctive first word, so `EMARAT 7225 AL TERHAB` and `Emarat - Atrium C-Stor`), which
-count half as much. `PurchaseGuess` picks the category whose amounts come closest to this one, since
-one place can sell different things (fuel or a snack at a petrol station), and the title of the
-newest of those purchases for about as much. Renaming one anywhere in the app (review screen or
-transaction editor) teaches it. When the amounts don't point clearly to one category, the
-notification asks, with a button for it and the next most likely (`CategoryChoiceReceiver`). The
-first time, the title is the bank's name made readable (`MerchantNames.tidy`: `Galadari Ice Cream`).
+Each step goes by the one before it, so the card counts most.
+
+### The card
+
+The links made in Settings → Auto-add → bank (`CardLink`) say which account a card's texts are about
+(`CaptureLogic`):
+
+| The text | Its account |
+|---|---|
+| Shows the card's last digits | The account linked with them. Some banks show 3 digits ("card ending \*234"): that's the card linked as 1234 |
+| Shows digits no link has | The bank's *Everything else* account, if there is one, else it asks |
+| Shows too few digits to tell two cards apart | It asks |
+| Has no card number | The bank's *Everything else* account, or the only account linked to the bank |
+| Is about a credit card, without its last digits | The bank's only credit card. With several: for a statement, the one that owes about that much or is due that day; for a payment, the one with a statement of that amount to pay; else the one with *Everything else* |
+| Is from Google Wallet | Wallet doesn't name the bank, so the digits are looked up in the links of every bank |
+
+Several cards can go to one account: a supplementary card shares the main card's limit and statement.
+Asking means the item waits in review without an account. The one you choose there is remembered
+as a link for that card (`CaptureProcessor.rememberCard`), and its other waiting items go to the
+account too, so a new supplementary card, a second card or a replaced one is asked about once.
+
+### The category
+
+`PurchaseGuess.category` lets your past purchases at the shop vote. One counts more the more it's like
+this one: on the same card, for about the same amount (fuel or a snack at a petrol station), recent, and
+for the same account when it's a bill. Other shops of the chain (`EMARAT 1234 AL WAHA` and `Emarat -
+Lakeside C-Stor`) and titles of yours that name the shop count less. Then what the card is used for
+tips the balance: the same supermarket can be the family's shopping on one card and a business's stock
+on another. For a shop you haven't been to, `ShopKind` reads what it sells from its name ("…
+RESTAURANT", "… PHARMACY") and picks the category you keep such purchases in.
+
+When less than 80% of the votes go to one category, the notification asks, with a button for it and the
+next most likely (`CategoryChoiceReceiver`).
+
+### The name
+
+`PurchaseGuess.title` takes what you call such purchases of that category there, so a petrol station is
+"Fuel" or "Snacks" depending on the category. The amount and the account a bill is for count most, then the
+newest. Else it's your own name for the shop, else the bank's name made readable (`MerchantNames.tidy`:
+`SNOWFLAKE ICE CREAM CO LLC` becomes `Snowflake Ice Cream`). Renaming one anywhere in the app (review
+screen or transaction editor) teaches it.
+
+### Recognising the shop
+
+A detected transaction keeps the bank's own name for the shop in its **bank details**
+(`transactions.bankDetails`), shown read-only in the transaction editor; the description stays free for
+your own notes. `MerchantNames.key` reduces that name to what identifies the shop (`snowflake ice
+cream`): no locations, company types or store numbers, and nothing the payment company or the bank's app
+puts in front (`TAP*`, `MOBN-`).
 
 ## Transfers between your own accounts
 
@@ -105,7 +138,8 @@ Emirates Islamic's mini statement ("Minimum Amount Due: AED 100.00 Amount to be 
 AED 345.67 Due Date: 25/11/2026") so far. A new bank's wording goes in that list with a test, and
 `StatementWordings.VERSION` goes up: the app then reads the statements of the last five weeks again,
 once (`SmsInboxScanner.catchUpCardStatements`). A text that names the card by its first digits
-("Card Starting: 512345") is for the bank's only credit card (`CaptureLogic.linkedCardId`).
+("Card Starting: 512345") is for the bank's only credit card, or the one it fits when there are several
+(see *The card* above).
 `CardBillPlanner` turns it into a one-time planned
 transfer into the linked card for the total due, due at noon on the due date, so it waits under
 Upcoming. It's paid from the account that paid this card last time (else the one that paid another
