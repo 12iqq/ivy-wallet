@@ -156,12 +156,25 @@ after the card was paid, so payments from up to 2 days before it count too. A ne
 a bill that's still pending, since it includes what was left. Switch it off with *Card bills become
 planned payments* in the auto-add settings.
 
-The card shows where its statement stands (`CardStatements`, from the payments planned into it):
-what's left and when it's due, or "Statement paid" until its due date once paid, so what's spent
-after the statement isn't shown as due and card reminders follow the same. Each planned bill keeps
-its terms (`CardBillTermsStore`: total, minimum, late fee, and the bank's monthly rate from
-`BankProfile.cardCosts`), and `MissedPayment` estimates what not paying, or paying only the minimum,
-would add for the card's note: the late fee unless the minimum is paid, and a month's interest.
+What a card owes, by when, comes from `CardDues`, for its lines in the app, its note and its reminders:
+
+- The last statement is what the card owed on its last statement day, less what's been paid since. It's due
+  on the first due day after that. With nothing left it's cleared, however early it was paid.
+- Everything else on the card is due with the next statement, a month later.
+- The bank's statement text, planned as above, comes first: its total, its due date, and whether it's paid.
+- The bank's statement can be without a purchase or a refund of its last days, so paying exactly what's left
+  without some of the last 3 days' clears it too.
+- An amount owed typed in on the card ("Adjust balance") after the statement day counts on the statement,
+  unless that's paid already. When it was spent isn't known.
+- Without a statement day, everything owed is due on the next due day.
+
+`CardStatements` reads the card's transactions for it on the phone, and the Windows app reads them from the
+backup (`Ledger`), with the same `CardDues`.
+
+`MissedPayment` estimates what missing the next payment would add: the late fee, unless the minimum is paid,
+and a month's interest. A planned bill keeps what its text said (`CardBillTermsStore`: total, minimum, late
+fee). Otherwise it's the published costs of the bank the card is linked with (`BankProfile.cardCosts`, through
+`LinkedCardCosts`).
 
 ## To do
 

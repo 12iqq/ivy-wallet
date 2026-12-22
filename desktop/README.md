@@ -36,7 +36,8 @@ Settings → Apps. Your backups aren't touched.
 
 ## What it shows
 
-- **Overview:** your accounts and credit cards, this month's spending and income, and the last 12 months or all time
+- **Overview:** your accounts, your credit cards with what's due on each and when, this month's spending and income, and
+  the last 12 months or all time
 - **Reports:** a month, a year or all time, spending or income, by category and by place, like Reports in the phone
   app
 - **Highlights:** fun facts about everything since your first transaction, like where most of your money goes, your
@@ -67,5 +68,5 @@ Drive button, and finds the backup in the `ivywallet-uae` folder or a file you c
 
 Each release on GitHub gets the installer too, built by `.github/workflows/release.yml`.
 
-The report maths is the phone app's own code (`feature/insights`), compiled into the desktop app too, so both show
-the same numbers.
+The maths of the reports (`feature/insights`) and of what's due on a card (`shared/data/model`) is the phone app's own
+code, compiled into the desktop app too, so both show the same numbers.

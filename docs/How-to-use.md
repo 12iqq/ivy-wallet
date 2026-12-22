@@ -16,8 +16,8 @@
 
 1. Open the app and pick your currency.
 2. Add your accounts in the **Accounts** tab with the **+** button. For a credit card, tick **Credit card** and fill in
-   the credit limit, the statement day and the payment due day. The card then shows how much of the limit you've used
-   and when the next payment is due.
+   the credit limit, the statement day (the last day your bank counts for a statement, 31 for the end of the month) and
+   the payment due day. The card then shows how much of the limit you've used, and [what's due and when](#card-bills).
 3. If you used the original Ivy Wallet, make a backup there (**Settings → Backup data**) and open it here with
    **Settings → Import data**. Import into an empty app, because importing adds to what's already there.
 
@@ -100,23 +100,33 @@ notifications, keep the SMS on.
 
 ## Card bills
 
-Most banks text you each card statement: the amount due and the due date. When one arrives, the amount becomes a
-planned payment into the card, due on the statement's due date. It's paid from the account you paid that card from
-last time, and waits under **Upcoming** on the home screen.
+A credit card says what's due and when, in the **Accounts** tab and at the top of the card's own page. Each bill is
+named after the month it's due in:
 
-When your payment to the card comes in through auto-add, the statement is marked paid and the card says **✓ Statement
-paid**. What you spend after the statement goes on the next one, so it isn't shown as due and doesn't bring a reminder.
-A smaller payment lowers what's left. If you pay the card some other way, tap **Pay** on the planned payment instead of
-adding a separate transfer.
+- **Still to pay:** what's left of the last statement, and its due date. What you've bought since the statement day is
+  below it on the card's page, as the next month's bill so far.
+- **Paid:** "✓ December cleared · new purchases are due 25 Jan". It doesn't matter how early you paid it. However much
+  you keep using the card, nothing is due before the next bill, and there's no reminder until then.
 
-While a statement is due, a small note under it says about how much more you'd owe if you didn't pay it (the late fee
-and a month's interest) or paid only the minimum. It uses the late fee the statement names, else the bank's: ADCB's,
-Emirates Islamic's and ADIB's are built in.
+This goes by the card's statement day and payment due day, so set both: tap **Edit** on the card's page. Your bank's
+statement says which day it closes on.
+
+Under the bill to pay next, the card's page says about how much paying late would add: the late fee and a month's
+interest. It uses the late fee your bank's statement text names, else the bank's published one. ADCB's, Emirates
+Islamic's and ADIB's are built in, for cards you've linked under **My banks & cards**.
+
+### Statement texts
+
+Most banks also text you each card statement: the amount due and the due date. When one arrives, the card shows the
+bank's amount and date, and a planned payment into the card waits under **Upcoming** on the home screen until the due
+date. It's paid from the account you paid that card from last time.
+
+When your payment to the card comes in through auto-add, the statement is marked paid. A smaller payment lowers what's
+left. If you pay the card some other way, tap **Pay** on the planned payment instead of adding a separate transfer.
 
 The app reads ADCB's billing alerts and Emirates Islamic's mini statements so far. If your bank's statement texts aren't
 picked up, [open an issue](https://github.com/12iqq/ivy-wallet/issues/new/choose) with one of them (numbers changed)
-and I'll add its wording. For a card whose bank doesn't text the statement, set the payment due day on the card and
-you'll get a reminder before each payment instead.
+and I'll add its wording. Without a text, the card works out its statement from its transactions.
 
 You can switch this off with **Card bills become planned payments** in the auto-add settings.
 
@@ -142,7 +152,9 @@ changed) and I'll add it.
 ## Reports and budgets
 
 - Open the menu at the top right, then **Reports**. Switch between month and year, and between spending and income.
-  Tap a category in the chart to see only that category everywhere on the screen.
+  Tap a category, in the ring or the list, to see only that category everywhere on the screen.
+- Every chart says what it shows, with the amounts on the left and the days or months below. Tap it, or slide a finger
+  along it, to see the exact amounts of a day or a month.
 - **Recurring charges** lists subscriptions, bills and fees that come back every week, month, three months or year,
   with what they cost a month. Tap one to see its past charges. **Plan it** makes it a planned payment, and **Not
   recurring** hides it.

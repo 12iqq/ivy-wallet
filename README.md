@@ -19,9 +19,10 @@ take a look.
 
 - Credit cards: the credit limit, statement and due dates, a reminder before each payment is due, what you've spent
   this statement, and what's left when you pay the card off
-- Card statements your bank sends by SMS become planned payments, and are marked paid when you pay them: the card then
-  says the statement is paid while you keep using it, and a small note says what missing a payment would cost
-  ([which banks](docs/How-to-use.md#card-bills))
+- Pay a card early and it says that month is cleared: what you buy after that is due with the next bill. A small note
+  says what paying late would cost ([how it works](docs/How-to-use.md#card-bills))
+- Card statements your bank sends by SMS become planned payments, and are marked paid when you pay them
+  ([which banks](docs/How-to-use.md#statement-texts))
 - Transactions added from your bank's SMS alerts and from Google Wallet payments. You check them in a list first, or
   have them added straight away.
 - Works with DIB, ADCB, Emirates NBD, FAB, Mashreq, RAKBANK, Emirates Islamic, ADIB, Liv, Wio, Tabby, Tamara and
@@ -31,7 +32,8 @@ take a look.
 - Utility bills from SEWA's texts: electricity, water and gas, bill by bill, and each bill can wait as a planned
   payment until it's paid. It's SEWA only for now. If you're in Dubai and want DEWA,
   [open an issue](https://github.com/12iqq/ivy-wallet/issues/new/choose) with one of their bill texts and I'll add it.
-- Reports by month or year: spending by category, where the money went, and recurring charges
+- Reports by month or year: spending by category, where the money went, and recurring charges, with charts you can tap
+  or slide along to see the amounts
 - Split a Tabby or Tamara purchase into its payments
 - Automatic backups, daily or weekly, to a file you choose (for example in Google Drive)
 - Budget alerts, quick-add shortcuts and a duplicate finder
