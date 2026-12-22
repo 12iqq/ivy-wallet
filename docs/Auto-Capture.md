@@ -68,7 +68,7 @@ The links made in Settings → Auto-add → bank (`CardLink`) say which account 
 | Shows digits no link has | The bank's *Everything else* account, if there is one, else it asks |
 | Shows too few digits to tell two cards apart | It asks |
 | Has no card number | The bank's *Everything else* account, or the only account linked to the bank |
-| Is about a credit card, without its last digits | The bank's only credit card. With several: for a statement, the one that owes about that much or is due that day; for a payment, the one with a statement of that amount to pay; else the one with *Everything else* |
+| Is about a credit card, without its last digits | The bank's only credit card. With several: for a statement, the one that owes about that much or is due that day; for a payment, the one your other bank's text already sent it to, or the only one with exactly that much to pay; else the one with *Everything else* |
 | Is from Google Wallet | Wallet doesn't name the bank, so the digits are looked up in the links of every bank |
 
 Several cards can go to one account: a supplementary card shares the main card's limit and statement.
@@ -119,10 +119,19 @@ The parser marks the messages that read as transfers (`ParsedMessage.isTransfer`
 your accounts, up to 3 days apart (6 hours for a plain card charge joining a top-up).
 `CaptureProcessor` keeps one transfer from the account the money left to the one it reached;
 the second message is only marked as seen (`MERGED`). If one side was already added on its own,
-that transaction becomes the transfer. A Tabby top-up names the card it came from, so it is a
-transfer straight away when that card is linked. A card payment whose other side hasn't arrived
-yet waits in review (as a transfer with the other account to pick) instead of being added as a
-spend.
+that transaction becomes the transfer. The two sides are always worded differently, so the same words
+twice are two payments, for example of the same amount to two cards.
+
+One message is enough when it says where the money went (`CaptureProcessor.knownTransfer`):
+
+- A Tabby top-up names the card it came from, so it's a transfer straight away when that card is linked.
+- Your bank's "card payment" doesn't name the card, but you pay a card what it says is due. So it goes to the only
+  card with exactly that much to pay (`CardBillPlanner.cardPaid`): its planned bill, what's left of its last
+  statement, or everything owed on it. The card's bank can show the last days' purchases late, so what was owed
+  before each purchase of the last 3 days counts too. The card's own text joins the transfer when it comes.
+
+A card payment that fits no card, or more than one, waits in review (as a transfer with the other account to
+pick) until the other side arrives, instead of being added as a spend.
 
 Tabby messages only count when they move money in Tabby Cash (spends, top-ups, money sent or
 received). Pay-later orders, reminders and requests to confirm are skipped: the instalments
