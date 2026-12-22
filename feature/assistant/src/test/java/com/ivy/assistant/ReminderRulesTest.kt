@@ -54,16 +54,16 @@ class ReminderRulesTest {
     fun `no reminder once the statement is paid, though new purchases are owed`() {
         val paid = CardStatement.Paid(LocalDate.of(2026, 10, 26))
 
-        reminder(LocalDate.of(2026, 10, 25), owed = 1_346.80, statement = paid) shouldBe null
+        reminder(LocalDate.of(2026, 10, 25), owed = 1_400.00, statement = paid) shouldBe null
     }
 
     @Test
     fun `reminds of what's left of the statement, by its due date`() {
-        val statement = CardStatement.Due(left = 548.52, dueDate = LocalDate.of(2026, 11, 25), terms = null)
+        val statement = CardStatement.Due(left = 640.25, dueDate = LocalDate.of(2026, 11, 25), terms = null)
 
-        val reminder = reminder(LocalDate.of(2026, 11, 24), owed = 1_895.32, statement = statement)!!
+        val reminder = reminder(LocalDate.of(2026, 11, 24), owed = 2_040.25, statement = statement)!!
 
-        reminder.amount shouldBe 548.52
+        reminder.amount shouldBe 640.25
         reminder.daysLeft shouldBe 1
         reminder.dueDate shouldBe LocalDate.of(2026, 11, 25)
         // past its due date it's overdue under Upcoming, with no more reminders

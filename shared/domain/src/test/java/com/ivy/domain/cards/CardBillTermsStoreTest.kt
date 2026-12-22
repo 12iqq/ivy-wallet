@@ -25,8 +25,8 @@ class CardBillTermsStoreTest {
     fun `terms are kept by the bill's planned payment`() {
         val adcb = UUID.randomUUID()
         val eib = UUID.randomUUID()
-        val adcbTerms = CardBillTerms(total = 2_526.51, minimum = 126.33, lateFee = 241.50, monthlyRatePercent = 3.69)
-        val eibTerms = CardBillTerms(total = 548.52, minimum = null, lateFee = 131.25, monthlyRatePercent = null)
+        val adcbTerms = CardBillTerms(total = 3_180.40, minimum = 159.02, lateFee = 241.50, monthlyRatePercent = 3.69)
+        val eibTerms = CardBillTerms(total = 640.25, minimum = null, lateFee = 131.25, monthlyRatePercent = null)
 
         store.save(adcb, LocalDate.of(2026, 11, 30), adcbTerms, today)
         store.save(eib, LocalDate.of(2026, 11, 25), eibTerms, today)

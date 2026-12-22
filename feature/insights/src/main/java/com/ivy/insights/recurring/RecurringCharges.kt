@@ -154,7 +154,7 @@ object RecurringCharges {
         )
     }
 
-    /** The prices in a row of amounts, oldest first: 64.43, 74.99, 74.99 is two (it went up once). */
+    /** The prices in a row of amounts, oldest first: 49.99, 54.99, 54.99 is two (it went up once). */
     private fun priceLevels(amounts: List<Double>): List<Double> = amounts.fold(emptyList()) { levels, amount ->
         val current = levels.lastOrNull()
         if (current != null && abs(amount - current) <= current * SAME_PRICE) levels else levels + amount
