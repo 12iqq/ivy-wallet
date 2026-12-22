@@ -427,10 +427,9 @@ class CaptureProcessor @Inject constructor(
             .takeIf { item.type == TransactionType.TRANSFER }
             ?.joinToString(" → ")
 
-    private suspend fun notifyWaiting(
-        item: CapturedTransactionEntity,
-        choices: List<CategoryChoice> = emptyList(),
-    ) = notifications.waiting(item, transferAccounts(item), choices)
+    private suspend fun notifyWaiting(item: CapturedTransactionEntity, choices: List<CategoryChoice> = emptyList()) {
+        notifications.waiting(item, transferAccounts(item), choices)
+    }
 
     private fun CapturedTransactionEntity.asTransfer(from: UUID, to: UUID): CapturedTransactionEntity = copy(
         type = TransactionType.TRANSFER,
