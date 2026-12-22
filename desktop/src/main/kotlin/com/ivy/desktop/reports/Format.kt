@@ -10,7 +10,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.YearMonth
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Amounts and dates the way the phone app writes them. */
@@ -22,24 +21,11 @@ object Format {
     private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
     private const val PERCENT = 100
     private const val NOON = 12
-    private const val THOUSAND = 1_000.0
-    private const val MILLION = 1_000_000.0
 
     /** 1,234.56 AED */
     fun money(amount: Double, currency: String): String = "${amount(amount)} $currency"
 
     fun amount(amount: Double): String = String.format(Locale.ENGLISH, "%,.2f", amount)
-
-    /** 25K, 2.5K, 1.2M, 500: short amounts for the side of a chart */
-    fun compact(amount: Double): String {
-        val (value, unit) = when {
-            abs(amount) >= MILLION -> amount / MILLION to "M"
-            abs(amount) >= THOUSAND -> amount / THOUSAND to "K"
-            else -> amount to ""
-        }
-        val number = String.format(Locale.ENGLISH, "%.1f", value).removeSuffix(".0")
-        return if (number == "-0") "0$unit" else "$number$unit"
-    }
 
     /** 42% */
     fun percent(share: Double): String = "${(share * PERCENT).roundToInt()}%"

@@ -153,7 +153,16 @@
     <!-- Insights -->
     <string name="detailed_report">Detailed</string>
     <string name="income_vs_spending">Income vs spending</string>
+    <string name="income_vs_spending_desc">Money in (green) and money out (red), month by month. Tap a month to see it.</string>
     <string name="net_worth">Total balance over time</string>
+    <string name="net_worth_desc">All your accounts together at the end of each month, less what you owe on cards. Tap a month to see it.</string>
+    <string name="up_to_day">Up to day %1$d</string>
+    <string name="difference">Difference</string>
+    <string name="less_than">Less than %1$s</string>
+    <string name="more_than">More than %1$s</string>
+    <string name="left_over">Left over</string>
+    <string name="end_of">End of %1$s</string>
+    <string name="change_in_month">Change in the month</string>
 
     <!-- Google Wallet notifications -->
     <string name="wallet_listener_label">Google Wallet payments</string>
@@ -179,16 +188,21 @@
     <!-- Reports -->
     <string name="report_total">Total</string>
     <string name="report_transactions">Transactions</string>
-    <string name="this_month">This month</string>
-    <string name="last_month">Last month</string>
     <string name="n_transactions">%1$d transactions</string>
     <string name="show_more">Show more</string>
     <string name="by_category">By category</string>
+    <string name="by_category_spent_desc">Where your money went. Tap a slice or a name to see only that.</string>
+    <string name="by_category_received_desc">Where your money came from. Tap a slice or a name to see only that.</string>
     <string name="spending_pace">Through the month</string>
+    <string name="pace_spent_desc">What you\'ve spent adding up day by day, next to the month before (dashed). Slide along it to see any day.</string>
+    <string name="pace_received_desc">What you\'ve received adding up day by day, next to the month before (dashed). Slide along it to see any day.</string>
     <string name="by_month">By month</string>
+    <string name="by_month_spent_desc">What you spent each month. Tap a month to see it.</string>
+    <string name="by_month_received_desc">What you received each month. Tap a month to see it.</string>
     <string name="top_places">Where it went</string>
     <string name="top_sources">Where it came from</string>
     <string name="past_months">Past months</string>
+    <string name="past_months_desc">What you spent, what you received (green), and the difference. Tap a month to open it.</string>
     <string name="month_short">Month</string>
     <string name="year_short">Year</string>
     <string name="total_spent">Total spent</string>
@@ -241,6 +255,7 @@
     <string name="utility_no_bills">No SEWA bill texts found yet. SEWA sends one each month with the bill\'s breakdown.</string>
     <string name="utility_latest_bill">Latest bill</string>
     <string name="utility_bill_by_bill">Bill by bill</string>
+    <string name="utility_bill_by_bill_desc">Each bar is one bill, split into what it was for. Tap one to see the amounts.</string>
     <string name="utility_averages">Averages</string>
     <string name="utility_all_bills">All bills</string>
     <string name="utility_period_days">%1$s · %2$d days</string>

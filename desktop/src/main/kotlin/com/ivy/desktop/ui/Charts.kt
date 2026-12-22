@@ -47,10 +47,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.ivy.desktop.reports.Axis
-import com.ivy.desktop.reports.AxisScale
-import com.ivy.desktop.reports.Format
+import com.ivy.insights.Axis
+import com.ivy.insights.AxisScale
 import kotlinx.collections.immutable.ImmutableList
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private val PlotHeight = 180.dp
@@ -332,7 +332,7 @@ private fun DrawScope.drawAxis(
     style: TextStyle,
     lineColor: Color,
 ) {
-    Axis.ticks(scale).forEach { tick ->
+    Axis.ticks(scale).zip(Axis.labels(scale, Locale.ENGLISH)).forEach { (tick, label) ->
         val y = yOf(tick, scale, area)
         drawLine(
             color = lineColor,
@@ -340,7 +340,7 @@ private fun DrawScope.drawAxis(
             end = Offset(area.right, y),
             strokeWidth = if (tick == 0.0) 2.dp.toPx() else 1.dp.toPx(),
         )
-        val text = measurer.measure(Format.compact(tick), style)
+        val text = measurer.measure(label, style)
         drawText(
             textLayoutResult = text,
             topLeft = Offset(area.left - 8.dp.toPx() - text.size.width, y - text.size.height / 2f),

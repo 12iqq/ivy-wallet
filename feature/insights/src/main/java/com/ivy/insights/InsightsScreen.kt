@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ private fun InsightsUi(state: InsightsState, onEvent: (InsightsEvent) -> Unit) {
     val accent = if (state.kind == FlowKind.Expense) Red else Green
     val selected = state.categories.firstOrNull { it.key == state.selectedCategory }
     val unspecified = stringResource(R.string.unspecified)
+    val spending = state.kind == FlowKind.Expense
 
     LazyColumn(
         modifier = Modifier
@@ -97,7 +99,12 @@ private fun InsightsUi(state: InsightsState, onEvent: (InsightsEvent) -> Unit) {
             }
 
             item {
-                ReportCard(title = stringResource(R.string.by_category)) {
+                ReportCard(
+                    title = stringResource(R.string.by_category),
+                    description = stringResource(
+                        if (spending) R.string.by_category_spent_desc else R.string.by_category_received_desc
+                    )
+                ) {
                     if (state.categories.isEmpty()) {
                         EmptyText()
                     } else {
@@ -109,6 +116,7 @@ private fun InsightsUi(state: InsightsState, onEvent: (InsightsEvent) -> Unit) {
                                 ?: stringResource(R.string.report_total),
                             centerValue = (selected?.amount ?: state.categories.sumOf { it.amount })
                                 .format(state.currency),
+                            onSelect = { onEvent(InsightsEvent.SelectCategory(it)) },
                         )
                         Spacer(Modifier.height(16.dp))
                         CategoryList(
@@ -121,28 +129,13 @@ private fun InsightsUi(state: InsightsState, onEvent: (InsightsEvent) -> Unit) {
                 }
             }
 
-            item {
-                if (state.mode == PeriodMode.Month) {
-                    ReportCard(title = stringResource(R.string.spending_pace)) {
-                        PaceChart(
-                            current = state.pace,
-                            previous = state.previousPace,
-                            daysInMonth = YearMonth.from(state.period.start).lengthOfMonth(),
-                            color = accent,
-                        )
-                    }
-                } else {
-                    ReportCard(title = stringResource(R.string.by_month)) {
-                        YearBars(values = state.yearBars, color = accent)
-                    }
-                }
-            }
+            item { OverTimeCard(state = state, color = accent) }
 
             if (state.topTitles.isNotEmpty()) {
                 item {
                     ReportCard(
                         title = stringResource(
-                            if (state.kind == FlowKind.Expense) R.string.top_places else R.string.top_sources
+                            if (spending) R.string.top_places else R.string.top_sources
                         )
                     ) {
                         TopTitlesList(titles = state.topTitles, currency = state.currency, color = accent)
@@ -174,7 +167,10 @@ private fun InsightsUi(state: InsightsState, onEvent: (InsightsEvent) -> Unit) {
             }
 
             item {
-                ReportCard(title = stringResource(R.string.past_months)) {
+                ReportCard(
+                    title = stringResource(R.string.past_months),
+                    description = stringResource(R.string.past_months_desc)
+                ) {
                     MonthHistory(
                         months = state.months,
                         selected = YearMonth.from(state.period.start).takeIf { state.mode == PeriodMode.Month },
@@ -185,13 +181,19 @@ private fun InsightsUi(state: InsightsState, onEvent: (InsightsEvent) -> Unit) {
             }
 
             item {
-                ReportCard(title = stringResource(R.string.income_vs_spending)) {
-                    IncomeSpendingBars(months = state.months)
+                ReportCard(
+                    title = stringResource(R.string.income_vs_spending),
+                    description = stringResource(R.string.income_vs_spending_desc)
+                ) {
+                    IncomeSpendingBars(months = state.months, currency = state.currency)
                 }
             }
 
             item {
-                ReportCard(title = stringResource(R.string.net_worth)) {
+                ReportCard(
+                    title = stringResource(R.string.net_worth),
+                    description = stringResource(R.string.net_worth_desc)
+                ) {
                     NetWorthLine(points = state.netWorth, currency = state.currency)
                 }
             }
@@ -206,6 +208,41 @@ private fun InsightsUi(state: InsightsState, onEvent: (InsightsEvent) -> Unit) {
         }
 
         item { Spacer(Modifier.height(96.dp)) }
+    }
+}
+
+/** The month day by day next to the one before, or the year month by month. */
+@Composable
+private fun OverTimeCard(state: InsightsState, color: Color) {
+    val spending = state.kind == FlowKind.Expense
+    if (state.mode == PeriodMode.Month) {
+        ReportCard(
+            title = stringResource(R.string.spending_pace),
+            description = stringResource(if (spending) R.string.pace_spent_desc else R.string.pace_received_desc)
+        ) {
+            PaceChart(
+                month = YearMonth.from(state.period.start),
+                current = state.pace,
+                previous = state.previousPace,
+                color = color,
+                currency = state.currency,
+            )
+        }
+    } else {
+        ReportCard(
+            title = stringResource(R.string.by_month),
+            description = stringResource(
+                if (spending) R.string.by_month_spent_desc else R.string.by_month_received_desc
+            )
+        ) {
+            YearBars(
+                year = state.period.start.year,
+                values = state.yearBars,
+                label = stringResource(if (spending) R.string.total_spent else R.string.total_received),
+                color = color,
+                currency = state.currency,
+            )
+        }
     }
 }
 
