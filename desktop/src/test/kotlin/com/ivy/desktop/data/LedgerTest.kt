@@ -1,5 +1,7 @@
 package com.ivy.desktop.data
 
+import com.ivy.data.model.CardDues
+import com.ivy.data.model.CardStatement
 import com.ivy.insights.FlowKind
 import org.junit.Test
 import java.time.Instant
@@ -7,6 +9,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class LedgerTest {
 
@@ -84,6 +87,76 @@ class LedgerTest {
         assertEquals(setOf("rent"), ledger.plannedNames)
     }
 
+    @Test
+    fun `a credit card paid before its due date is cleared, and what's bought since is due a month later`() {
+        // now is 27 Oct: the last statement closed on 15 Oct and is due on 10 Nov
+        val onStatement = spent(400.0, day = 3)
+        val since = spent(60.0, day = 20)
+        val payment = paid(400.0, day = 18)
+
+        val next = CardStatement.Due(60.0, LocalDate.of(2026, 12, 10), terms = null)
+        assertEquals(
+            CardDues(CardStatement.Paid(LocalDate.of(2026, 11, 10)), next),
+            cardDues(onStatement, since, payment),
+        )
+        assertEquals(400.0, (cardDues(onStatement, since)?.statement as? CardStatement.Due)?.left)
+        // the bank's own statement, as the phone plans it
+        val planned =
+            payment.copy(dateTime = null, dueDate = at(2026, 11, 9).toEpochMilli(), amount = 100.0, toAmount = 380.0)
+        assertEquals(
+            CardStatement.Due(380.0, LocalDate.of(2026, 11, 9), terms = null),
+            cardDues(onStatement, since, planned)?.statement,
+        )
+        val paid = payment.copy(paidForDateTime = at(2026, 11, 9).toEpochMilli(), amount = 380.0)
+        assertEquals(CardStatement.Paid(LocalDate.of(2026, 11, 9)), cardDues(onStatement, since, paid)?.statement)
+        // other accounts have nothing due
+        assertNull(ledger(transactions = listOf(onStatement)).accounts.first().dues)
+    }
+
+    @Test
+    fun `refunds, corrections and payments count on a card like they do on the phone`() {
+        val due = LocalDate.of(2026, 11, 10)
+
+        assertEquals(
+            CardDues(
+                CardStatement.Due(320.0, due, terms = null),
+                CardStatement.Due(50.0, due.plusMonths(1), terms = null),
+            ),
+            cardDues(
+                spent(400.0, day = 3),
+                // sent in another currency: what reached the card counts
+                paid(25.0, day = 18).copy(toAmount = 100.0),
+                // the card's balance typed in: maybe on the statement
+                spent(20.0, day = 19).copy(title = "Adjust balance"),
+                spent(60.0, day = 20),
+                spent(10.0, day = 21).copy(type = TransactionType.INCOME),
+                // not there, and not yet
+                spent(500.0, day = 2).copy(isDeleted = true),
+                spent(75.0, day = 30),
+            ),
+        )
+        // the statement without the purchase of its last day, then some of the next one; in any order
+        assertEquals(
+            CardStatement.Paid(due),
+            cardDues(paid(5.0, day = 24), paid(400.0, day = 18), spent(18.0, day = 15), spent(400.0, day = 3))
+                ?.statement,
+        )
+    }
+
+    /** What's owed on a card with its statement on the 15th, due on the 10th */
+    private fun cardDues(vararg transactions: BackupTransaction): CardDues? {
+        val card = account("card").copy(accountType = "CREDIT_CARD", statementDay = 15, paymentDueDay = 10)
+        return ledger(accounts = listOf(account("bank"), card), transactions = transactions.toList())
+            .accounts.single { it.id.value == "card" }.dues
+    }
+
+    /** Something bought with the card on a [day] of October */
+    private fun spent(amount: Double, day: Int): BackupTransaction =
+        trn("$amount on $day", TransactionType.EXPENSE, amount, at(2026, 10, day), account = "card")
+
+    private fun paid(amount: Double, day: Int): BackupTransaction =
+        trn("$amount on $day", TransactionType.TRANSFER, amount, at(2026, 10, day), toAccount = "card")
+
     private fun ledger(
         accounts: List<BackupAccount> = listOf(account("bank"), account("card")),
         transactions: List<BackupTransaction>,
@@ -111,6 +184,7 @@ class LedgerTest {
         includeInBalance = null,
         accountType = null,
         creditLimit = null,
+        statementDay = null,
         paymentDueDay = null,
         isDeleted = null,
     )
@@ -137,6 +211,8 @@ class LedgerTest {
         description = null,
         bankDetails = null,
         dateTime = time?.toEpochMilli(),
+        dueDate = null,
+        paidForDateTime = null,
         categoryId = null,
         recurringRuleId = null,
         isDeleted = deleted,

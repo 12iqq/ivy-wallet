@@ -21,7 +21,7 @@ val appName = "Ivy Wallet UAE"
 val upgradeCode = "2b39981e-90cc-4f06-b612-c33a00a7f058"
 val onWindows = System.getProperty("os.name").startsWith("Windows")
 
-// The phone app's report maths, compiled into the desktop app too, so both show the same numbers
+// The phone app's report and credit card maths, compiled into the desktop app too, so both show the same numbers
 val sharedSources = tasks.register<Sync>("sharedSources") {
     from("../feature/insights/src/main/java") {
         include(
@@ -29,6 +29,14 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
             "com/ivy/insights/InsightsCalculator.kt",
             "com/ivy/insights/ReportsCalculator.kt",
             "com/ivy/insights/recurring/RecurringCharges.kt",
+        )
+    }
+    from("../shared/data/model/src/main/kotlin") {
+        include(
+            "com/ivy/data/model/CardDues.kt",
+            "com/ivy/data/model/CardStatement.kt",
+            "com/ivy/data/model/CreditCardCycle.kt",
+            "com/ivy/data/model/CreditCardDetails.kt",
         )
     }
     into(layout.buildDirectory.dir("generated/shared"))

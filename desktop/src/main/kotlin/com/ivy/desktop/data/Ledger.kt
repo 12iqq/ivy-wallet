@@ -1,5 +1,9 @@
 package com.ivy.desktop.data
 
+import com.ivy.data.model.CardDues
+import com.ivy.data.model.CardMovement
+import com.ivy.data.model.CreditCardDetails
+import com.ivy.data.model.PlannedCardPayment
 import com.ivy.insights.BalanceDelta
 import com.ivy.insights.FlowKind
 import com.ivy.insights.FlowRecord
@@ -22,7 +26,8 @@ data class LedgerAccount(
     val includeInBalance: Boolean,
     val creditCard: Boolean,
     val creditLimit: Double?,
-    val paymentDueDay: Int?,
+    /** What's owed on a credit card by when; null for other accounts */
+    val dues: CardDues?,
 )
 
 @Suppress("DataClassTypedIDs")
@@ -109,7 +114,11 @@ object LedgerBuilder {
                     includeInBalance = account.includeInBalance != false,
                     creditCard = account.accountType == CREDIT_CARD,
                     creditLimit = account.creditLimit,
-                    paymentDueDay = account.paymentDueDay,
+                    dues = if (account.accountType == CREDIT_CARD) {
+                        CardTransactions(account.id, zone, now).dues(account, backup.transactions.orEmpty())
+                    } else {
+                        null
+                    },
                 )
             },
             categories = backup.categories.orEmpty()
@@ -159,6 +168,56 @@ object LedgerBuilder {
 }
 
 private fun BackupTransaction.instant(): Instant = Instant.ofEpochMilli(requireNotNull(dateTime))
+
+/** Reads a credit card's transactions like the phone does (CardStatements), for what's owed on it by when. */
+@Suppress("DataClassTypedIDs")
+private class CardTransactions(private val card: AccountId, private val zone: ZoneId, private val now: Instant) {
+
+    fun dues(account: BackupAccount, transactions: List<BackupTransaction>): CardDues {
+        val onCard = transactions.filter { it.isDeleted != true && (it.accountId == card || it.toAccountId == card) }
+        return CardDues.of(
+            details = CreditCardDetails(account.creditLimit, account.statementDay, account.paymentDueDay),
+            movements = onCard
+                .filter { it.dateTime != null && !it.instant().isAfter(now) }
+                .sortedBy { it.dateTime }
+                .map(::movement),
+            planned = onCard.filter { it.toAccountId == card }.mapNotNull(::planned),
+            // the bank each card is from is only on the phone
+            costs = null,
+            today = day(now),
+        )
+    }
+
+    private fun movement(trn: BackupTransaction): CardMovement {
+        val isPayment = trn.toAccountId == card
+        return CardMovement(
+            date = day(trn.instant()),
+            owed = when {
+                isPayment -> -(trn.toAmount ?: trn.amount)
+                trn.type == TransactionType.INCOME -> -trn.amount
+                else -> trn.amount
+            },
+            kind = when {
+                isPayment -> CardMovement.Kind.Payment
+                trn.title == CardMovement.ADJUSTMENT_TITLE -> CardMovement.Kind.Adjustment
+                else -> CardMovement.Kind.Spending
+            },
+        )
+    }
+
+    private fun planned(trn: BackupTransaction): PlannedCardPayment? {
+        val paid = trn.dateTime != null
+        val due = (if (paid) trn.paidForDateTime else trn.dueDate) ?: return null
+        return PlannedCardPayment(
+            dueDate = day(Instant.ofEpochMilli(due)),
+            left = if (paid) 0.0 else trn.toAmount ?: trn.amount,
+            paid = paid,
+            terms = null,
+        )
+    }
+
+    private fun day(instant: Instant): LocalDate = instant.atZone(zone).toLocalDate()
+}
 
 /** Walks the settled transactions once: balances, report records, total balance changes, charges. */
 private class Flows(

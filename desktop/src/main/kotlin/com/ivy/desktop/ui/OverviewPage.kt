@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.ivy.data.model.CardDues
+import com.ivy.data.model.CardStatement
 import com.ivy.desktop.data.Ledger
 import com.ivy.desktop.data.LedgerAccount
 import com.ivy.desktop.reports.CardView
@@ -341,9 +343,11 @@ private fun Cards(cards: ImmutableList<CardView>, today: LocalDate, modifier: Mo
                 }
                 val used = card.used?.let { "${Format.percent(it)} of the limit used" }
                 val limit = card.account.creditLimit?.let { "Limit ${Format.money(it, currency)}" }
-                val due = card.nextDue?.let { "Due ${Format.day(it, today)}" }
                 Spacer(Modifier.height(6.dp))
-                Note(listOfNotNull(used, limit, due).joinToString(" · "))
+                if (used != null || limit != null) Note(listOfNotNull(used, limit).joinToString(" · "))
+                card.account.dues?.let { dues ->
+                    Format.dues(dues, currency, today)?.let { Note(text = it, color = duesColor(dues, today)) }
+                }
             }
         }
     }
@@ -354,6 +358,16 @@ private fun usageColor(used: Double): Color = when {
     used < UsageWarning -> Green
     used < UsageHigh -> Orange
     else -> Red
+}
+
+/** Green once the statement is paid, red for a payment that's due in days or late, like on the phone. */
+@Composable
+private fun duesColor(dues: CardDues, today: LocalDate): Color = when (val statement = dues.statement) {
+    is CardStatement.Paid -> Green
+    else -> {
+        val due = statement?.dueDate ?: dues.next?.dueDate
+        if (due != null && !due.isAfter(today.plusDays(SoonDays))) Red else MaterialTheme.colorScheme.onSurface
+    }
 }
 
 /** Accounts in another currency are left out of totals until the app has exchange rates. */
@@ -368,6 +382,9 @@ internal fun OtherCurrencies(ledger: Ledger, modifier: Modifier = Modifier) {
 }
 
 private const val UsageWarning = 0.5
+
+/** From this many days before it's due, a payment is red */
+private const val SoonDays = 3L
 
 /** All time shows each month up to a year and a half, then each year */
 private const val MonthsBeforeYears = 18

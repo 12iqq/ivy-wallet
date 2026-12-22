@@ -16,6 +16,7 @@
   `RELEASE_KEY_PASSWORD` secret. Never commit a decrypted key (`sign.jks`) and never replace the key file:
   installed apps only accept updates signed with the same key.
 - The desktop app is in `desktop/`, its own Gradle build (`cd desktop && ./gradlew test`). It compiles the
-  phone's report maths from `feature/insights` (InsightsCalculator, ReportsCalculator, RecurringCharges),
+  phone's report maths from `feature/insights` (Axis, InsightsCalculator, ReportsCalculator, RecurringCharges) and
+  its credit card maths from `shared/data/model` (CardDues, CardStatement, CreditCardCycle, CreditCardDetails),
   so keep those files free of Android imports. Each release also gets the Windows installer, with the same
   version number as the phone app.

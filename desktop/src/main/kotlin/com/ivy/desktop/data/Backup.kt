@@ -53,6 +53,7 @@ data class BackupAccount(
     /** "CREDIT_CARD" for a credit card */
     val accountType: String?,
     val creditLimit: Double?,
+    val statementDay: Int?,
     val paymentDueDay: Int?,
     val isDeleted: Boolean?,
 )
@@ -80,6 +81,10 @@ data class BackupTransaction(
     val bankDetails: String?,
     /** Epoch milliseconds. null for a planned payment that isn't paid yet. */
     val dateTime: Long?,
+    /** When a planned payment that isn't paid yet is due */
+    val dueDate: Long?,
+    /** When a planned payment was due, once it's paid */
+    val paidForDateTime: Long?,
     val categoryId: CategoryId?,
     val recurringRuleId: RuleId?,
     val isDeleted: Boolean?,

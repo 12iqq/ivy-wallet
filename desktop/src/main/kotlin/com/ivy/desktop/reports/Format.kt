@@ -1,5 +1,7 @@
 package com.ivy.desktop.reports
 
+import com.ivy.data.model.CardDues
+import com.ivy.data.model.CardStatement
 import com.ivy.insights.ReportPeriod
 import com.ivy.insights.recurring.Cadence
 import java.time.DayOfWeek
@@ -18,6 +20,7 @@ object Format {
     private val dayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     private val monthYear = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
     private val shortMonth = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
+    private val longMonth = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
     private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
     private const val PERCENT = 100
     private const val NOON = 12
@@ -82,6 +85,31 @@ object Format {
 
     /** October 2026 */
     fun month(month: YearMonth): String = month.format(monthYear)
+
+    /**
+     * What's to be paid on a credit card and when, like the phone's note: "October cleared · new purchases are due
+     * 28 Nov", or "1,250.00 AED due 28 Oct · 300.00 AED more due 28 Nov". Null when there's nothing to say.
+     */
+    fun dues(dues: CardDues, currency: String, today: LocalDate): String? {
+        val next = dues.next
+        return when (val statement = dues.statement) {
+            null -> next?.let { due(it, currency, today) }
+            is CardStatement.Due -> listOfNotNull(
+                due(statement, currency, today),
+                next?.let { "${money(it.left, currency)} more due ${day(it.dueDate, today)}" },
+            ).joinToString(" · ")
+
+            is CardStatement.Paid -> listOfNotNull(
+                "${statement.dueDate.format(longMonth)} cleared",
+                next?.let { "new purchases are due ${day(it.dueDate, today)}" },
+            ).joinToString(" · ")
+        }
+    }
+
+    private fun due(due: CardStatement.Due, currency: String, today: LocalDate): String {
+        val verb = if (due.dueDate.isBefore(today)) "was due" else "due"
+        return "${money(due.left, currency)} $verb ${day(due.dueDate, today)}"
+    }
 
     /** How often a recurring charge comes */
     fun cadence(cadence: Cadence): String = when (cadence) {

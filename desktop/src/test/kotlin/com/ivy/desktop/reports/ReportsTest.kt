@@ -29,6 +29,7 @@ class ReportsTest {
             accounts = listOf(
                 account("bank", creditCard = false),
                 account("card", creditCard = true, limit = 5000.0, dueDay = 31),
+                account("new card", creditCard = true, limit = 1000.0, dueDay = 5),
             ),
             categories = listOf(
                 BackupCategory(CategoryId("food"), "Food", -65536, 1.0, null),
@@ -109,10 +110,11 @@ class ReportsTest {
 
         assertEquals(9000.0 - 100 - 300 - 50 - 200 - 25, overview.totalBalance)
         assertEquals(listOf("bank"), overview.accounts.map { it.id.value })
-        val card = overview.cards.single()
+        val (card, newCard) = overview.cards
         assertEquals(25.0, card.owed)
         assertEquals(0.005, card.used)
-        assertEquals(LocalDate.of(2026, 10, 31), card.nextDue)
+        assertEquals("25.00 AED due 31 Oct", card.account.dues?.let { Format.dues(it, "AED", today) })
+        assertEquals("0.00 AED", Format.money(newCard.owed, "AED"))
         assertEquals(12, overview.months.size)
         assertEquals(475.0, overview.months.last().expense)
     }
@@ -123,13 +125,6 @@ class ReportsTest {
         assertEquals(listOf("t2"), Reports.search(ledger, "bills").map { it.id.value })
         assertEquals(listOf("t4"), Reports.search(ledger, "card park").map { it.id.value })
         assertEquals(6, Reports.search(ledger, "  ").size)
-    }
-
-    @Test
-    fun `next due date`() {
-        assertEquals(LocalDate.of(2026, 10, 27), Reports.nextDue(27, today))
-        assertEquals(LocalDate.of(2026, 11, 5), Reports.nextDue(5, today))
-        assertEquals(LocalDate.of(2027, 2, 28), Reports.nextDue(31, LocalDate.of(2027, 2, 1)))
     }
 
     @Test
@@ -150,6 +145,7 @@ class ReportsTest {
             includeInBalance = null,
             accountType = if (creditCard) "CREDIT_CARD" else null,
             creditLimit = limit,
+            statementDay = null,
             paymentDueDay = dueDay,
             isDeleted = null,
         )
@@ -174,6 +170,8 @@ class ReportsTest {
         description = null,
         bankDetails = null,
         dateTime = date.atTime(9, 0).toInstant(ZoneOffset.ofHours(4)).toEpochMilli(),
+        dueDate = null,
+        paidForDateTime = null,
         categoryId = category?.let(::CategoryId),
         recurringRuleId = null,
         isDeleted = null,
