@@ -698,7 +698,7 @@ class TransactionMapperTest {
         val PaidForDateTime: Instant = Instant.now()
         val LoanId = UUID.randomUUID()
         val LoanRecordId = UUID.randomUUID()
-        const val BankDetails = "GALADARI ICE CREAM CO LLC"
+        const val BankDetails = "SNOWFLAKE ICE CREAM CO LLC"
         val TransactionId = TransactionId(UUID.randomUUID())
         val InstantNow = Instant.now()
 
