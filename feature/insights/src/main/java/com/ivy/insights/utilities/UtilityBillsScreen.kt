@@ -173,7 +173,10 @@ private fun UtilityBillsUi(state: UtilityBillsState, onEvent: (UtilityBillsEvent
                     }
                 }
                 item {
-                    ReportCard(title = stringResource(R.string.utility_bill_by_bill)) {
+                    ReportCard(
+                        title = stringResource(R.string.utility_bill_by_bill),
+                        description = stringResource(R.string.utility_bill_by_bill_desc)
+                    ) {
                         BillBars(bills = report.bills)
                     }
                 }
@@ -372,12 +375,13 @@ private fun BillBars(bills: ImmutableList<UtilityBill>) {
             )
         }.toImmutableList(),
         colors = persistentListOf(ElectricityColor, WaterColor, GasColor, RestColor),
-        legend = persistentListOf(
+        names = persistentListOf(
             stringResource(R.string.utility_electricity),
             stringResource(R.string.utility_water),
             stringResource(R.string.utility_gas),
             stringResource(R.string.utility_other),
         ),
+        currency = bills.first().currency,
     )
 }
 

@@ -36,11 +36,12 @@ import kotlinx.collections.immutable.ImmutableList
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-/** A bordered card with a title, like the other Ivy cards. */
+/** A bordered card with a title, like the other Ivy cards, and [description]: what it shows, in plain words. */
 @Composable
 fun ReportCard(
     title: String,
     modifier: Modifier = Modifier,
+    description: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -51,6 +52,13 @@ fun ReportCard(
             .padding(16.dp)
     ) {
         Text(text = title, style = UI.typo.b2.style(fontWeight = FontWeight.ExtraBold))
+        if (description != null) {
+            Text(
+                modifier = Modifier.padding(top = 4.dp),
+                text = description,
+                style = UI.typo.c.style(color = UI.colors.gray, fontWeight = FontWeight.SemiBold)
+            )
+        }
         Spacer(Modifier.height(16.dp))
         content()
     }

@@ -25,6 +25,7 @@ val onWindows = System.getProperty("os.name").startsWith("Windows")
 val sharedSources = tasks.register<Sync>("sharedSources") {
     from("../feature/insights/src/main/java") {
         include(
+            "com/ivy/insights/Axis.kt",
             "com/ivy/insights/InsightsCalculator.kt",
             "com/ivy/insights/ReportsCalculator.kt",
             "com/ivy/insights/recurring/RecurringCharges.kt",

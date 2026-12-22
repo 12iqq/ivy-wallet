@@ -2,33 +2,26 @@ package com.ivy.insights
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ivy.design.l0_system.UI
 import com.ivy.design.l0_system.style
@@ -39,25 +32,38 @@ import com.ivy.wallet.ui.theme.Ivy
 import com.ivy.wallet.ui.theme.Red
 import com.ivy.wallet.ui.theme.toComposeColor
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import java.time.Month
 import java.time.YearMonth
-import java.time.format.TextStyle
-import java.util.Locale
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+import kotlin.math.atan2
 
-/** Category donut. When a category is selected the other slices fade. */
+/**
+ * Category donut. Tap a slice to select its category, or the middle to select none. When one is
+ * selected the other slices fade.
+ */
 @Composable
 fun CategoryDonut(
     slices: ImmutableList<CategorySlice>,
     selectedKey: String?,
     centerLabel: String,
     centerValue: String,
+    onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val gray = UI.colors.gray
     val track = UI.colors.medium
     Box(modifier = modifier.size(DonutSize.dp), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(DonutSize.dp)) {
+        Canvas(
+            modifier = Modifier
+                .size(DonutSize.dp)
+                .pointerInput(slices) {
+                    detectTapGestures { tap ->
+                        onSelect(sliceAt(tap, size.width.toFloat(), slices.map { it.share })?.let { slices[it].key })
+                    }
+                }
+        ) {
             val stroke = size.minDimension * DonutStrokeFraction
             val inset = stroke / 2
             val arcSize = Size(size.width - stroke, size.height - stroke)
@@ -95,131 +101,126 @@ fun CategoryDonut(
     }
 }
 
+/** The slice of a donut [size] wide under a finger, from the [shares] around it. Null in the middle and beside it. */
+internal fun sliceAt(tap: Offset, size: Float, shares: List<Double>): Int? {
+    val fromCenter = tap - Offset(size / 2, size / 2)
+    val distance = fromCenter.getDistance() / size
+    // a finger is wider than the ring, so it counts a little inside it too
+    if (distance > RingOutside || distance < RingInside) return null
+    val angle = Math.toDegrees(atan2(fromCenter.y, fromCenter.x).toDouble())
+    var left = (angle - StartAngle + FullCircle) % FullCircle / FullCircle
+    return shares.indexOfFirst { share ->
+        left -= share
+        left < 0
+    }.takeIf { it >= 0 }
+}
+
 /**
- * Cumulative spending (or income) through the month, against last month as a dashed line —
- * shows at a glance whether this month is running ahead or behind.
+ * Spending (or income) adding up through [month], with the month before as a dashed line: whether
+ * it's running ahead or behind.
  */
 @Composable
 fun PaceChart(
+    month: YearMonth,
     current: ImmutableList<Double>,
     previous: ImmutableList<Double>,
-    daysInMonth: Int,
     color: Color,
+    currency: String,
     modifier: Modifier = Modifier,
 ) {
-    val max = maxOf(current.maxOrNull() ?: 0.0, previous.maxOrNull() ?: 0.0).takeIf { it > 0 } ?: 1.0
     val previousColor = UI.colors.gray
-    Column(modifier = modifier) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ChartHeight.dp)
-        ) {
-            val step = size.width / (daysInMonth - 1).coerceAtLeast(1)
-            fun y(value: Double): Float = (size.height - value / max * size.height).toFloat()
-            fun line(values: List<Double>): Path = Path().apply {
-                values.forEachIndexed { i, value ->
-                    if (i == 0) moveTo(0f, y(value)) else lineTo(i * step, y(value))
-                }
-            }
-            if (previous.size > 1) {
-                drawPath(
-                    line(previous),
-                    color = previousColor,
-                    style = Stroke(
-                        width = LineWidth / 2,
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(DashOn, DashOff))
-                    )
-                )
-            }
-            if (current.size > 1) {
-                drawPath(line(current), color = color, style = Stroke(width = LineWidth, cap = StrokeCap.Round))
-            }
-            current.lastOrNull()?.let { last ->
-                drawCircle(color = color, radius = DotRadius, center = Offset((current.size - 1) * step, y(last)))
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(text = "1", style = UI.typo.c.style(color = UI.colors.gray, fontWeight = FontWeight.SemiBold))
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = daysInMonth.toString(),
-                style = UI.typo.c.style(color = UI.colors.gray, fontWeight = FontWeight.SemiBold)
+    val surface = UI.colors.pure
+    val name = month.name()
+    val nameBefore = month.minusMonths(1).name()
+    val readings = List(month.lengthOfMonth()) { day ->
+        val now = current.getOrNull(day)
+        // a shorter month is over by then
+        val before = previous.getOrNull(day) ?: previous.lastOrNull()
+        val more = if (now != null && before != null) now - before else null
+        ChartReading(
+            title = stringResource(R.string.up_to_day, day + 1),
+            rows = persistentListOf(
+                ReadingRow(name, now?.money(currency) ?: NoValue, color),
+                ReadingRow(nameBefore, before?.money(currency) ?: NoValue, previousColor),
+                ReadingRow(
+                    label = when {
+                        more == null || more == 0.0 -> stringResource(R.string.difference)
+                        more < 0 -> stringResource(R.string.less_than, nameBefore)
+                        else -> stringResource(R.string.more_than, nameBefore)
+                    },
+                    value = more?.let { abs(it).money(currency) } ?: NoValue,
+                    color = null
+                ),
             )
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LegendItem(color = color, text = stringResource(R.string.this_month))
-            LegendItem(color = previousColor, text = stringResource(R.string.last_month))
-        }
+        )
+    }.toImmutableList()
+    ChartFrame(
+        scale = remember(current, previous) { Axis.scale(0.0, (current + previous).maxOrNull() ?: 0.0) },
+        labels = readings.indices.map { day ->
+            (day + 1).takeIf { it == 1 || it % LabeledDays == 0 }?.toString().orEmpty()
+        }.toImmutableList(),
+        readings = readings,
+        bars = false,
+        start = current.lastIndex,
+        modifier = modifier,
+    ) { plot, picked ->
+        drawValues(plot, previous, previousColor, picked, dotRing = surface, dashed = true)
+        drawValues(plot, current, color, picked, dotRing = surface)
     }
 }
 
-/** One bar per month of the selected year. */
+/** What was spent (or received, as [label] says) in each month of [year]. */
 @Composable
 fun YearBars(
+    year: Int,
     values: ImmutableList<Double>,
+    label: String,
     color: Color,
+    currency: String,
     modifier: Modifier = Modifier,
 ) {
-    val max = values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
-    Column(modifier = modifier) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ChartHeight.dp)
-        ) {
-            val slot = size.width / values.size.coerceAtLeast(1)
-            val barWidth = slot * BarFraction
-            values.forEachIndexed { i, value ->
-                val height = (value / max * size.height).toFloat()
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(i * slot + (slot - barWidth) / 2, size.height - height),
-                    size = Size(barWidth, height),
-                    cornerRadius = CornerRadius(barWidth / 2, barWidth / 2),
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        MonthLabels(labels = narrowNames(Month.values().map { YearMonth.of(LabelYear, it) }))
+    if (values.isEmpty()) return
+    val months = values.indices.map { YearMonth.of(year, it + 1) }
+    ChartFrame(
+        scale = remember(values) { Axis.scale(0.0, values.max()) },
+        labels = shortNames(months),
+        readings = months.mapIndexed { index, month ->
+            ChartReading(
+                title = month.fullName(),
+                rows = persistentListOf(ReadingRow(label, values[index].money(currency), color))
+            )
+        }.toImmutableList(),
+        bars = true,
+        // the months to come are still empty
+        start = values.indexOfLast { it > 0 },
+        modifier = modifier,
+    ) { plot, _ ->
+        values.forEachIndexed { index, value -> drawBars(plot, index, listOf(value), listOf(color)) }
     }
 }
 
-/** Grouped green (income) / red (spending) bars for each month. */
+/** What came in (green) next to what went out (red) in each month. */
 @Composable
-fun IncomeSpendingBars(months: ImmutableList<MonthTotals>, modifier: Modifier = Modifier) {
-    val max = months.maxOfOrNull { maxOf(it.income, it.expense) }?.takeIf { it > 0 } ?: 1.0
-    Column(modifier = modifier) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ChartHeight.dp)
-        ) {
-            val slot = size.width / months.size.coerceAtLeast(1)
-            val barWidth = slot * BarFraction / 2
-            val radius = CornerRadius(barWidth / 2, barWidth / 2)
-            months.forEachIndexed { i, month ->
-                val left = i * slot + slot * (1 - BarFraction) / 2
-                val incomeHeight = (month.income / max * size.height).toFloat()
-                val expenseHeight = (month.expense / max * size.height).toFloat()
-                drawRoundRect(Green, Offset(left, size.height - incomeHeight), Size(barWidth, incomeHeight), radius)
-                drawRoundRect(
-                    Red,
-                    Offset(left + barWidth, size.height - expenseHeight),
-                    Size(barWidth, expenseHeight),
-                    radius
+fun IncomeSpendingBars(months: ImmutableList<MonthTotals>, currency: String, modifier: Modifier = Modifier) {
+    if (months.isEmpty()) return
+    ChartFrame(
+        scale = remember(months) { Axis.scale(0.0, months.maxOf { maxOf(it.income, it.expense) }) },
+        labels = shortNames(months.map { it.month }),
+        readings = months.map {
+            ChartReading(
+                title = it.month.fullName(),
+                rows = persistentListOf(
+                    ReadingRow(stringResource(R.string.income), it.income.money(currency), Green),
+                    ReadingRow(stringResource(R.string.expenses), it.expense.money(currency), Red),
+                    ReadingRow(stringResource(R.string.left_over), (it.income - it.expense).money(currency), null),
                 )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        MonthLabels(labels = narrowNames(months.map { it.month }))
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LegendItem(color = Green, text = stringResource(R.string.income))
-            LegendItem(color = Red, text = stringResource(R.string.expenses))
+            )
+        }.toImmutableList(),
+        bars = true,
+        modifier = modifier,
+    ) { plot, _ ->
+        months.forEachIndexed { index, month ->
+            drawBars(plot, index, listOf(month.income, month.expense), listOf(Green, Red))
         }
     }
 }
@@ -228,105 +229,69 @@ fun IncomeSpendingBars(months: ImmutableList<MonthTotals>, modifier: Modifier = 
 @Immutable
 data class StackedBar(val month: YearMonth, val parts: ImmutableList<Double>)
 
-/** Stacked bars, oldest left; [colors] and [legend] follow the order of the parts. */
+/** Stacked bars, oldest left; [colors] and [names] follow the order of the parts. */
 @Composable
 fun StackedBars(
     bars: ImmutableList<StackedBar>,
     colors: ImmutableList<Color>,
-    legend: ImmutableList<String>,
+    names: ImmutableList<String>,
+    currency: String,
     modifier: Modifier = Modifier,
 ) {
-    val max = bars.maxOfOrNull { it.parts.sum() }?.takeIf { it > 0 } ?: 1.0
-    // a few bars shouldn't turn into a few very wide ones: empty slots on the left instead
-    val slots = maxOf(bars.size, MinStackedSlots)
-    val empty = slots - bars.size
-    Column(modifier = modifier) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ChartHeight.dp)
-        ) {
-            val slot = size.width / slots
-            val barWidth = slot * BarFraction
-            bars.forEachIndexed { i, bar ->
-                val left = (empty + i) * slot + (slot - barWidth) / 2
-                val height = (bar.parts.sum() / max * size.height).toFloat()
-                val shape = Path().apply {
-                    addRoundRect(
-                        RoundRect(
-                            left = left,
-                            top = size.height - height,
-                            right = left + barWidth,
-                            bottom = size.height,
-                            cornerRadius = CornerRadius(barWidth / 2, barWidth / 2)
-                        )
-                    )
-                }
-                clipPath(shape) {
-                    var bottom = size.height
-                    bar.parts.forEachIndexed { part, value ->
-                        val partHeight = (value / max * size.height).toFloat()
-                        drawRect(
-                            color = colors[part % colors.size],
-                            topLeft = Offset(left, bottom - partHeight),
-                            size = Size(barWidth, partHeight)
-                        )
-                        bottom -= partHeight
-                    }
-                }
+    if (bars.isEmpty()) return
+    val total = stringResource(R.string.report_total)
+    ChartFrame(
+        scale = remember(bars) { Axis.scale(0.0, bars.maxOf { it.parts.sum() }) },
+        labels = shortNames(bars.map { it.month }),
+        readings = bars.map { bar ->
+            val parts = bar.parts.mapIndexed { index, part ->
+                ReadingRow(names[index], part.money(currency), colors[index])
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        MonthLabels(labels = (List(empty) { "" } + narrowNames(bars.map { it.month })).toImmutableList())
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            legend.forEachIndexed { i, text -> LegendItem(color = colors[i % colors.size], text = text) }
-        }
+            ChartReading(
+                title = bar.month.fullName(),
+                rows = (parts + ReadingRow(total, bar.parts.sum().money(currency), null)).toImmutableList()
+            )
+        }.toImmutableList(),
+        bars = true,
+        modifier = modifier,
+    ) { plot, _ ->
+        bars.forEachIndexed { index, bar -> drawBars(plot, index, bar.parts, colors, stacked = true) }
     }
 }
 
-/** Total balance at the end of each month. */
+/** Total balance at the end of each month, up to today. */
 @Composable
 fun NetWorthLine(points: ImmutableList<NetWorthPoint>, currency: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        if (points.isEmpty()) return@Column
-        val values = points.map { it.value }
-        val min = values.min()
-        val max = values.max()
-        val range = (max - min).takeIf { it > 0 } ?: 1.0
-        val gridColor = UI.colors.medium
-
-        Text(
-            text = "${values.last().format(currency)} $currency",
-            style = UI.typo.nB1.style(
-                color = if (values.last() >= 0) UI.colors.pureInverse else Red,
-                fontWeight = FontWeight.ExtraBold
+    if (points.isEmpty()) return
+    val surface = UI.colors.pure
+    val values = points.map { it.value }
+    ChartFrame(
+        scale = remember(points) { Axis.scale(values.min(), values.max()) },
+        labels = shortNames(points.map { it.month }),
+        readings = points.mapIndexed { index, point ->
+            val before = points.getOrNull(index - 1)
+            ChartReading(
+                title = if (index == points.lastIndex) {
+                    stringResource(R.string.today)
+                } else {
+                    stringResource(R.string.end_of, point.month.fullName())
+                },
+                rows = persistentListOf(
+                    ReadingRow(stringResource(R.string.total_balance), point.value.money(currency), Ivy),
+                    ReadingRow(
+                        label = stringResource(R.string.change_in_month),
+                        value = before?.let { point.value - it.value }
+                            ?.let { change -> (if (change > 0) "+" else "") + change.money(currency) }
+                            ?: NoValue,
+                        color = null
+                    ),
+                )
             )
-        )
-        Spacer(Modifier.height(12.dp))
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ChartHeight.dp)
-        ) {
-            val step = if (points.size > 1) size.width / (points.size - 1) else 0f
-            fun y(value: Double): Float = (size.height - (value - min) / range * size.height).toFloat()
-
-            if (min < 0 && max > 0) {
-                drawLine(gridColor, Offset(0f, y(0.0)), Offset(size.width, y(0.0)), strokeWidth = 2f)
-            }
-            val path = Path()
-            values.forEachIndexed { i, value ->
-                val point = Offset(i * step, y(value))
-                if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-            }
-            drawPath(path, color = Ivy, style = Stroke(width = LineWidth, cap = StrokeCap.Round))
-            values.forEachIndexed { i, value ->
-                drawCircle(color = Ivy, radius = DotRadius, center = Offset(i * step, y(value)))
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        MonthLabels(labels = narrowNames(points.map { it.month }))
+        }.toImmutableList(),
+        bars = false,
+        modifier = modifier,
+    ) { plot, picked ->
+        drawValues(plot, values, Ivy, picked, dotRing = surface)
     }
 }
 
@@ -349,58 +314,30 @@ fun ShareBar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun MonthLabels(labels: ImmutableList<String>) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        labels.forEach {
-            Text(
-                modifier = Modifier.weight(1f),
-                text = it,
-                style = UI.typo.c.style(
-                    color = UI.colors.gray,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
-                )
-            )
-        }
-    }
-}
+/** Jan, Feb, Mar */
+private fun shortNames(months: List<YearMonth>): ImmutableList<String> =
+    months.map { it.format(DateTimeFormatter.ofPattern("LLL")) }.toImmutableList()
 
-@Composable
-private fun LegendItem(color: Color, text: String) {
-    Row(
-        modifier = Modifier.padding(end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(color, UI.shapes.rFull)
-        )
-        Text(
-            modifier = Modifier.padding(start = 6.dp),
-            text = text,
-            style = UI.typo.c.style(fontWeight = FontWeight.SemiBold)
-        )
-    }
-}
+/** January */
+private fun YearMonth.name(): String = format(DateTimeFormatter.ofPattern("LLLL"))
 
-private fun narrowNames(months: List<YearMonth>): ImmutableList<String> =
-    months.map { it.month.getDisplayName(TextStyle.NARROW, Locale.getDefault()) }.toImmutableList()
+/** January 2027 */
+private fun YearMonth.fullName(): String = "${name()} $year"
 
-// any year works: only the month names are shown
-private const val LabelYear = 2000
+private fun Double.money(currency: String): String = "${format(currency)} $currency"
+
+private const val NoValue = "–"
+
+/** Every fifth day has its number below the chart */
+private const val LabeledDays = 5
 private const val DonutSize = 180
 private const val DonutStrokeFraction = 0.16f
+
+/** How far from the middle a tap counts as on the ring, in shares of the donut's width */
+private const val RingInside = 0.26f
+private const val RingOutside = 0.5f
 private const val FullCircle = 360f
 private const val StartAngle = -90f
 private const val SliceGap = 2f
 private const val MinSweep = 0.5f
-private const val ChartHeight = 140
-private const val BarFraction = 0.7f
-private const val MinStackedSlots = 6
-private const val LineWidth = 6f
-private const val DotRadius = 7f
 private const val FadedAlpha = 0.25f
-private const val DashOn = 12f
-private const val DashOff = 10f
