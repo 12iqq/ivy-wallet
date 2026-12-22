@@ -544,16 +544,18 @@ private fun TestMessageCard(
 
         state.testResult?.let { result ->
             Spacer(Modifier.height(12.dp))
-            val parsed = result.parsed
+            val preview = result.preview
+            val chooseAccount = stringResource(R.string.choose_account)
             Text(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(UI.colors.medium, UI.shapes.r4)
                     .padding(16.dp),
-                text = if (parsed == null) {
+                text = if (preview == null) {
                     stringResource(R.string.not_recognized)
                 } else {
                     buildString {
+                        val parsed = preview.parsed
                         append(if (parsed.direction == Direction.Debit) "−" else "+")
                         append(parsed.amount.format(parsed.currency)).append(' ').append(parsed.currency)
                         parsed.merchant?.let { append("\n@ ").append(it) }
@@ -564,13 +566,26 @@ private fun TestMessageCard(
                             false -> append(" (debit/account)")
                             null -> Unit
                         }
+                        // where it goes: the card's account, the category and the name
+                        append("\n→ ").append(
+                            listOfNotNull(preview.account ?: chooseAccount, preview.category, preview.title)
+                                .joinToString(" · ")
+                        )
                     }
                 },
                 style = UI.typo.b2.style(
-                    color = if (parsed == null) Red else UI.colors.pureInverse,
+                    color = if (preview == null) Red else UI.colors.pureInverse,
                     fontWeight = FontWeight.Bold
                 )
             )
+            val bank = preview?.parsed?.bankId?.takeIf { it != UaeBanks.OTHER.id }?.let(UaeBanks::byId)
+            if (bank != null && bank.id !in state.config.enabledBankIds) {
+                Text(
+                    modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+                    text = stringResource(R.string.bank_not_ticked, bank.displayName),
+                    style = UI.typo.c.style(color = Red, fontWeight = FontWeight.Bold)
+                )
+            }
         }
     }
 }

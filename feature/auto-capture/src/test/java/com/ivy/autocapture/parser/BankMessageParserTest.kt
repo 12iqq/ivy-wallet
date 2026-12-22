@@ -101,7 +101,7 @@ class BankMessageParserTest {
             "Complete your AED 50 purchase at Dubai Pay on the Tabby app: https://example.com",
             "Your Amazon.ae payment of AED 53.00 will be charged to your card tomorrow.",
             "We've received your payment of AED 130.00",
-            "To complete your Tabby Cash Card payment at Vox Cinemas for AED 98.00, confirm it in the Tabby app",
+            "To complete your Tabby Cash Card payment at Lotus Cinemas for AED 98.00, confirm it in the Tabby app",
         ).forEach { parse("Tabby", it) shouldBe null }
     }
 
@@ -150,17 +150,17 @@ class BankMessageParserTest {
     fun `DIB card purchase names the shop, not the account`() {
         val old = parse(
             "DIB-SMS",
-            "POS Purchase of AED:   39.00 from a/c no.  012-345-6789***-01 on 01-NOV-2022 14:40 from KFC SAHARA. " +
+            "POS Purchase of AED:   31.00 from a/c no.  012-345-6789***-01 on 12-MAR-2025 13:05 from KFC MARINA. " +
                 "Available balance is AED 10,245.30"
         )!!
         old.direction shouldBe Direction.Debit
-        old.amount shouldBe 39.0
-        old.merchant shouldBe "KFC SAHARA"
+        old.amount shouldBe 31.0
+        old.merchant shouldBe "KFC MARINA"
         old.isCreditCard shouldBe false
 
         val online = parse(
             "DIB-SMS",
-            "Online Purchase of AED 27.15 from a/c no. 012-345-6789***-01 on 08-JUL-2026 17:19 from Amazon Now. " +
+            "Online Purchase of AED 27.15 from a/c no. 012-345-6789***-01 on 10-MAR-2026 12:05 from Amazon Now. " +
                 "Available balance is AED 4,120.35"
         )!!
         online.amount shouldBe 27.15
@@ -168,7 +168,7 @@ class BankMessageParserTest {
 
         val foreign = parse(
             "DIB-SMS",
-            "Online Purchase of USD 25.00 from a/c no. 012-345-6789***-01 on 13-APR-2026 06:21 from EXAMPLE.ORG. " +
+            "Online Purchase of USD 25.00 from a/c no. 012-345-6789***-01 on 11-MAR-2026 15:30 from EXAMPLE.ORG. " +
                 "Available balance is AED 30,480.55"
         )!!
         foreign.currency shouldBe "USD"
@@ -179,11 +179,11 @@ class BankMessageParserTest {
     fun `DIB account debits use the bank's description`() {
         val bill = parse(
             "DIB-SMS",
-            "AED 437.00 has been drawn from A/C No. 012-345-678XXXX-01 as SEWA PAYMENT-001UPSW22177. " +
+            "AED 350.00 has been drawn from A/C No. 012-345-678XXXX-01 as SEWA PAYMENT-001UPSW26070. " +
                 "Available balance is  6,512.40"
         )!!
         bill.direction shouldBe Direction.Debit
-        bill.amount shouldBe 437.0
+        bill.amount shouldBe 350.0
         bill.merchant shouldBe "SEWA PAYMENT"
 
         parse(
@@ -194,13 +194,13 @@ class BankMessageParserTest {
 
         parse(
             "DIB-SMS",
-            "AED 5,500.00 has been drawn from A/C No. 012-345-678XXXX-01 as CHQ:100004-I/W CLEARING C. " +
+            "AED 2,222.00 has been drawn from A/C No. 012-345-678XXXX-01 as CHQ:100001-I/W CLEARING C. " +
                 "Available balance is  12,310.75"
         )!!.merchant shouldBe "I/W CLEARING C"
 
         val atm = parse(
             "DIB-SMS",
-            "AED 700.00 has been withdrawn from your A/C no. 012-345-6789***-01 on 01-JUL-2026 " +
+            "AED 300.00 has been withdrawn from your A/C no. 012-345-6789***-01 on 09-MAR-2026 " +
                 "as ATM CASH WITHDRAWAL. Available balance is  5,870.20"
         )!!
         atm.direction shouldBe Direction.Debit
@@ -211,20 +211,20 @@ class BankMessageParserTest {
     fun `DIB account credits and salary`() {
         val deposit = parse(
             "DIB-SMS",
-            "AED 4,500.00 has been credited to your a/c 012-345-678XXXX-01 as CDM CASH DEPOSIT. " +
+            "AED 1,800.00 has been credited to your a/c 012-345-678XXXX-01 as CDM CASH DEPOSIT. " +
                 "Available balance is  34,905.15"
         )!!
         deposit.direction shouldBe Direction.Credit
-        deposit.amount shouldBe 4500.0
+        deposit.amount shouldBe 1800.0
         deposit.merchant shouldBe "CDM CASH DEPOSIT"
 
         val salary = parse(
             "DIB-SMS",
-            "Salary amount of AED  6,000.00 credited to your A/C no. 012-345-6789***-01 on 01-MAR-2023. " +
+            "Salary amount of AED  9,999.00 credited to your A/C no. 012-345-6789***-01 on 27-FEB-2026. " +
                 "Available balance is  18,215.60"
         )!!
         salary.direction shouldBe Direction.Credit
-        salary.amount shouldBe 6000.0
+        salary.amount shouldBe 9999.0
         salary.merchant shouldBe "Salary"
     }
 
@@ -259,45 +259,45 @@ class BankMessageParserTest {
     fun `ADCB credit card purchase drops the city`() {
         val result = parse(
             "ADCBAlert",
-            "Credit Card XX1234 was used for AED46.00 on 27/08/2026 23:29:18 at Vox Cinemas, Dubai-AE. " +
-                "Available limit  AED3908.00"
+            "Credit Card XX1234 was used for AED52.00 on 14/03/2026 19:05:12 at Lotus Cinemas, Dubai-AE. " +
+                "Available limit  AED8148.00"
         )!!
 
-        result.merchant shouldBe "Vox Cinemas"
+        result.merchant shouldBe "Lotus Cinemas"
         result.last4 shouldBe "1234"
-        result.amount shouldBe 46.0
+        result.amount shouldBe 52.0
 
         parse(
             "ADCBAlert",
-            "Congratulations on your first 3D secure transaction. Your Credit Card xxx 1234 was used for AED 46.00 " +
-                "on 27/08/2026 23:22:21 at Vox Cinemas,Dubai- AE. Available credit limit is now AED 3954.00."
-        )!!.merchant shouldBe "Vox Cinemas"
+            "Congratulations on your first 3D secure transaction. Your Credit Card xxx 1234 was used for AED 52.00 " +
+                "on 14/03/2026 18:40:55 at Lotus Cinemas,Dubai- AE. Available credit limit is now AED 8200.00."
+        )!!.merchant shouldBe "Lotus Cinemas"
     }
 
     @Test
     fun `ADCB bill paid from the card, reversal and card payment`() {
         val bill = parse(
             "ADCBAlert",
-            "AED612.00 debited from Acc/Cr.Card XXX1234 for SEWA on 02-09-2026 13:28:59 through ADCB Mobile App." +
+            "AED350.00 debited from Acc/Cr.Card XXX1234 for SEWA on 11-03-2026 09:41:07 through ADCB Mobile App." +
                 "Avl.Limit is AED 2875.30"
         )!!
         bill.direction shouldBe Direction.Debit
-        bill.amount shouldBe 612.0
+        bill.amount shouldBe 350.0
         bill.merchant shouldBe "SEWA"
         bill.last4 shouldBe "1234"
 
         val reversal = parse(
             "ADCBAlert",
-            "An amount of AED46.00 has been reversed to your Credit Card XXX1234 on 28/08/2026 00:00:43 " +
-                "by Vox Cinemas,Dubai-AE."
+            "An amount of AED52.00 has been reversed to your Credit Card XXX1234 on 15/03/2026 08:20:31 " +
+                "by Lotus Cinemas,Dubai-AE."
         )!!
         reversal.direction shouldBe Direction.Credit
-        reversal.merchant shouldBe "Vox Cinemas"
+        reversal.merchant shouldBe "Lotus Cinemas"
 
         val payment = parse(
             "ADCBAlert",
-            "Your payment of AED 1234.56 against Credit Card no. XXX1234 was received at 03:32 PM " +
-                "on 08/09/2026. Thank you."
+            "Your payment of AED 1234.56 against Credit Card no. XXX1234 was received at 11:20 AM " +
+                "on 12/03/2026. Thank you."
         )!!
         payment.direction shouldBe Direction.Credit
         payment.amount shouldBe 1234.56
@@ -325,7 +325,7 @@ class BankMessageParserTest {
         val result = parse(
             "EI SMS",
             "Credit Card Purchase\rCard Ending: : 1234\rAt: AMAZON RETAIL, Dubai\rAmount: AED 29.99\r" +
-                "Date: 03/10/2026, 20:32\rAvailable Limit: AED 12,480.25\r"
+                "Date: 05/03/2026, 16:45\rAvailable Limit: AED 12,480.25\r"
         )!!
 
         result.bankId shouldBe "eib"
@@ -341,7 +341,7 @@ class BankMessageParserTest {
         val result = parse(
             "EI SMS",
             "This is to confirm receipt of your payment of AED 345.67 towards your Credit Card starting with 512345  " +
-                "on 15/10/2026. Available limit is   AED 12,600.00."
+                "on 12/03/2026. Available limit is   AED 9,400.00."
         )!!
 
         result.direction shouldBe Direction.Credit
@@ -351,16 +351,49 @@ class BankMessageParserTest {
     }
 
     @Test
+    fun `ADIB covered card purchase shows three digits of the card`() {
+        val result = parse(
+            "ADIB",
+            "Trx. of AED45.00 on your card ending *234 at PALM GRILL, UAE is Approved. " +
+                "Avl. card bal is 4955.00. Trx Date: 14/01/27 13:05"
+        )!!
+
+        result.bankId shouldBe "adib"
+        result.direction shouldBe Direction.Debit
+        result.amount shouldBe 45.0
+        result.currency shouldBe "AED"
+        result.merchant shouldBe "PALM GRILL"
+        result.last4 shouldBe "234"
+
+        // a bill paid in the bank's app, with the account it's for
+        parse(
+            "ADIB",
+            "Trx. of AED250.00 on your card ending *234 at MOBN-ETISALAT-1.23456789, UAE is Approved. " +
+                "Avl. card bal is 4705.00. Trx Date: 14/01/27 13:06"
+        )!!.merchant shouldBe "MOBN-ETISALAT-1.23456789"
+    }
+
+    @Test
+    fun `ADIB declined purchase and service texts are ignored`() {
+        listOf(
+            "Trx. of AED45.00 on your card ending *234 at PALM GRILL, UAE is Declined due to insufficient balance.",
+            "Dear Customer, Your ADIB Digital Covered Card application one-time password (OTP) is 123456 " +
+                "Please DO NOT share your OTP with anyone.",
+            "Dear Customer, congratulations. Your ADIB covered card is issued and will be sent to you via courier.",
+        ).forEach { parse("ADIB", it) shouldBe null }
+    }
+
+    @Test
     fun `ENBD purchase with currency after amount`() {
         val result = parse(
             "EmiratesNBD",
-            "Purchase of 120.00 AED with Credit Card ending 1111 at IKEA DUBAI FESTIVAL CITY. " +
+            "Purchase of 120.00 AED with Credit Card ending 1111 at IKEA YAS ISLAND. " +
                 "Avl Cr. Limit is 8,880.00 AED"
         )!!
 
         result.amount shouldBe 120.0
         result.currency shouldBe "AED"
-        result.merchant shouldBe "IKEA DUBAI FESTIVAL CITY"
+        result.merchant shouldBe "IKEA YAS ISLAND"
         result.availableBalance shouldBe 8880.0
     }
 
@@ -447,6 +480,12 @@ class BankMessageParserTest {
         router.bankFor("adib", allBanks)?.id shouldBe "adib"
         router.bankFor("DIB-SMS", allBanks)?.id shouldBe "dib"
         router.bankFor("EI SMS", allBanks)?.id shouldBe "eib"
+        router.bankFor("BNKSMS", allBanks)?.id shouldBe "tabby"
+    }
+
+    @Test
+    fun `a sender you added to a bank comes before the built-in ones`() {
+        router.bankFor("BNKSMS", allBanks, mapOf("fab" to listOf("BNKSMS")))?.id shouldBe "fab"
     }
 
     @Test

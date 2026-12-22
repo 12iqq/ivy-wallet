@@ -11,6 +11,7 @@ import com.ivy.autocapture.parser.UaeBanks
 import com.ivy.autocapture.parser.WalletNotifications
 import com.ivy.base.legacy.Transaction
 import com.ivy.base.model.TransactionType
+import com.ivy.base.threading.DispatchersProvider
 import com.ivy.data.db.dao.read.AccountDao
 import com.ivy.data.db.dao.read.CategoryDao
 import com.ivy.data.db.dao.read.SettingsDao
@@ -30,6 +31,7 @@ import com.ivy.legacy.utils.format
 import com.ivy.wallet.domain.deprecated.logic.currency.ExchangeRatesLogic
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.math.RoundingMode
 import java.time.Duration
@@ -38,6 +40,14 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+
+/** What auto-add makes of a message: the card's account first, then the category, then the name. */
+data class CapturePreview(
+    val parsed: ParsedMessage,
+    val account: String?,
+    val category: String?,
+    val title: String?,
+)
 
 /**
  * Turns bank messages into captured transactions waiting for review
@@ -60,19 +70,35 @@ class CaptureProcessor @Inject constructor(
     private val utilityBills: UtilityBillReader,
     private val utilityPlanner: UtilityBillPlanner,
     private val cardBills: CardBillPlanner,
+    private val dispatchers: DispatchersProvider,
 ) {
     private val router = BankMessageRouter()
     private val captureLock = Mutex()
 
+    @Volatile
+    private var history: History? = null
+
     /**
-     * Parses without saving anything - used by "Test a message" in settings.
+     * Reads a message without saving anything - used by "Test a message" in settings.
      * Tries every known bank so it works before any bank is selected.
      */
-    fun preview(sender: String, body: String): ParsedMessage? {
+    suspend fun preview(sender: String, body: String): CapturePreview? {
         val config = settingsStore.current()
         val allBanks = (UaeBanks.all + UaeBanks.OTHER).map { it.id }.toSet()
-        return router.parse(sender, body, allBanks, config.extraSenders)
+        val parsed = router.parse(sender, body, allBanks, config.extraSenders)
             ?: GenericMessageParser.parse(UaeBanks.OTHER, body)
+            ?: return null
+        // pasted without its sender, the card's digits still say where it goes
+        val accountId = accountFor(parsed)
+            ?: CaptureLogic.linkedAccountIdByLast4(config.links, parsed.last4).toExistingAccountId()
+        val item = parsed.toCaptured(sender, body, Instant.now(), CapturedTransactionEntity.SOURCE_SMS, accountId)
+        val categoryId = if (item.isTransfer) null else guess(item)?.categoryId
+        return CapturePreview(
+            parsed = parsed,
+            account = item.accountId?.let { accountDao.findById(it) }?.name,
+            category = categoryId?.let { categoryDao.findById(it) }?.name,
+            title = if (item.isTransfer) null else suggestedTitle(item.copy(categoryId = categoryId)),
+        )
     }
 
     /**
@@ -95,12 +121,6 @@ class CaptureProcessor @Inject constructor(
         // a card's statement isn't a transaction: it can become the card's planned payment
         if (cardBills.onMessage(bank.id, body, receivedAt)) return null
         val parsed = GenericMessageParser.parse(bank, body) ?: return null
-        val links = settingsStore.current().links
-        val linkedAccountId = if (parsed.isCreditCard == true) {
-            CaptureLogic.linkedCardId(links, parsed.bankId, parsed.last4, creditCardIds())
-        } else {
-            CaptureLogic.linkedAccountId(links, parsed.bankId, parsed.last4)
-        }
 
         // SMS and Wallet notifications arrive on different threads: check-and-save one at a time
         return captureLock.withLock {
@@ -108,15 +128,7 @@ class CaptureProcessor @Inject constructor(
             if (reportedBy(CapturedTransactionEntity.SOURCE_NOTIFICATION, parsed, receivedAt)) {
                 null
             } else {
-                capture(
-                    sender = sender,
-                    body = body,
-                    receivedAt = receivedAt,
-                    source = source,
-                    notify = notify,
-                    parsed = parsed,
-                    linkedAccountId = linkedAccountId,
-                )
+                capture(parsed.toCaptured(sender, body, receivedAt, source, accountFor(parsed)), parsed, notify)
             }
         }
     }
@@ -135,29 +147,61 @@ class CaptureProcessor @Inject constructor(
         val body = WalletNotifications.toMessage(title, text) ?: return null
         val parsed = WalletNotifications.parse(title, text) ?: return null
         moveAccountEndingsToLinks()
-        val links = settingsStore.current().links
 
         return captureLock.withLock {
             if (reportedBy(CapturedTransactionEntity.SOURCE_SMS, parsed, postedAt)) {
                 null
             } else {
+                val source = CapturedTransactionEntity.SOURCE_NOTIFICATION
                 capture(
-                    sender = GoogleWalletPackage,
-                    body = body,
-                    receivedAt = postedAt,
-                    source = CapturedTransactionEntity.SOURCE_NOTIFICATION,
+                    parsed.toCaptured(GoogleWalletPackage, body, postedAt, source, accountFor(parsed)),
+                    parsed,
                     notify = true,
-                    parsed = parsed,
-                    linkedAccountId = CaptureLogic.linkedAccountIdByLast4(links, parsed.last4),
                 )
             }
         }
     }
 
-    private suspend fun creditCardIds(): Set<String> = accountDao.findAll()
-        .filter { it.accountType == AccountEntity.TYPE_CREDIT_CARD }
-        .map { it.id.toString() }
-        .toSet()
+    private suspend fun accountFor(parsed: ParsedMessage): UUID? = accountFor(
+        bankId = parsed.bankId,
+        last4 = parsed.last4,
+        isCreditCard = parsed.isCreditCard == true,
+        cardPayment = parsed.amount.takeIf { parsed.isTransfer },
+    )
+
+    /**
+     * The account a text is about: its card says which (see [CaptureLogic]). When it doesn't name
+     * one of the bank's several credit cards, a payment is for the one with that much to pay.
+     */
+    private suspend fun accountFor(
+        bankId: String,
+        last4: String?,
+        isCreditCard: Boolean,
+        cardPayment: Double?,
+    ): UUID? {
+        val links = settingsStore.current().links
+        val linked = when {
+            bankId == UaeBanks.GOOGLE_WALLET.id -> CaptureLogic.linkedAccountIdByLast4(links, last4)
+            !isCreditCard -> CaptureLogic.linkedAccountId(links, bankId, last4)
+            else -> {
+                val creditCards = accountDao.findAll()
+                    .filter { it.accountType == AccountEntity.TYPE_CREDIT_CARD }
+                    .map { it.id.toString() }
+                    .toSet()
+                val cards = CaptureLogic.creditCardsAt(links, bankId, creditCards)
+                if (last4 == null && cards.size > 1) {
+                    cardPayment?.let { cardBills.cardPaid(cards, it) } ?: CaptureLogic.otherCard(links, bankId, cards)
+                } else {
+                    CaptureLogic.linkedCardId(links, bankId, last4, creditCards)
+                }
+            }
+        }
+        return linked.toExistingAccountId()
+    }
+
+    private suspend fun String?.toExistingAccountId(): UUID? = this
+        ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        ?.takeIf { accountDao.findById(it) != null }
 
     /** Reads [body] only as a card's statement: for statements already in the inbox (see SmsInboxScanner). */
     suspend fun onCardStatement(sender: String, body: String, receivedAt: Instant) {
@@ -187,63 +231,59 @@ class CaptureProcessor @Inject constructor(
             to = at.plus(SAME_PURCHASE_WINDOW),
         ) > 0
 
-    @Suppress("LongParameterList", "LongMethod")
-    private suspend fun capture(
+    @Suppress("LongParameterList")
+    private fun ParsedMessage.toCaptured(
         sender: String,
         body: String,
         receivedAt: Instant,
         source: String,
-        notify: Boolean,
+        accountId: UUID?,
+    ): CapturedTransactionEntity = CapturedTransactionEntity(
+        source = source,
+        sender = sender,
+        rawText = body,
+        bankId = bankId,
+        type = if (direction == Direction.Debit) TransactionType.EXPENSE else TransactionType.INCOME,
+        amount = amount,
+        currency = currency,
+        merchant = merchant,
+        last4 = last4,
+        isCreditCard = isCreditCard,
+        receivedAt = receivedAt,
+        accountId = accountId,
+        categoryId = null,
+        status = CapturedTransactionEntity.STATUS_PENDING,
+        transactionId = null,
+        fingerprint = CaptureLogic.fingerprint(sender, body),
+        isTransfer = isTransfer,
+    )
+
+    @Suppress("LongMethod")
+    private suspend fun capture(
+        captured: CapturedTransactionEntity,
         parsed: ParsedMessage,
-        linkedAccountId: String?,
+        notify: Boolean,
     ): CapturedTransactionEntity? {
         val config = settingsStore.current()
-        val fingerprint = CaptureLogic.fingerprint(sender, body)
+        val receivedAt = captured.receivedAt
         // Wallet texts have no date or balance, so an identical one later is a new purchase;
         // bank SMS are only re-delivered / re-scanned within a short time
-        val window = if (source == CapturedTransactionEntity.SOURCE_NOTIFICATION) {
+        val window = if (captured.source == CapturedTransactionEntity.SOURCE_NOTIFICATION) {
             SAME_NOTIFICATION_WINDOW
         } else {
             SAME_MESSAGE_WINDOW
         }
-        if (capturedDao.countByFingerprintBetween(fingerprint, receivedAt.minus(window), receivedAt.plus(window)) > 0) {
-            return null
-        }
-
-        val accountId = linkedAccountId.toExistingAccountId()
-        val type = if (parsed.direction == Direction.Debit) TransactionType.EXPENSE else TransactionType.INCOME
-        // what you bought there for about as much before, else the category you gave the shop last
-        // time, else the one of a transaction titled like it
-        val guess = PurchaseGuess.guess(pastPurchases(parsed.merchant, type), parsed.amount)
-        val categoryId = guess?.categoryId ?: (
-            lastTransactionAt(parsed.merchant, parsed.amount)
-                ?: lastTransactionTitledLike(parsed.merchant)
-            )?.categoryId
-
-        val captured = CapturedTransactionEntity(
-            source = source,
-            sender = sender,
-            rawText = body,
-            bankId = parsed.bankId,
-            type = type,
-            amount = parsed.amount,
-            currency = parsed.currency,
-            merchant = parsed.merchant,
-            last4 = parsed.last4,
-            isCreditCard = parsed.isCreditCard,
-            receivedAt = receivedAt,
-            accountId = accountId,
-            categoryId = categoryId,
-            status = CapturedTransactionEntity.STATUS_PENDING,
-            transactionId = null,
-            fingerprint = fingerprint,
-            isTransfer = parsed.isTransfer,
+        val seen = capturedDao.countByFingerprintBetween(
+            fingerprint = captured.fingerprint,
+            from = receivedAt.minus(window),
+            to = receivedAt.plus(window),
         )
+        if (seen > 0) return null
 
         // the utility's confirmation already marked its bill paid: this text is that same payment
         if (captured.type == TransactionType.EXPENSE) {
             utilityPlanner.recordedPayment(parsed.merchant, parsed.amount, receivedAt)?.let { payment ->
-                utilityPlanner.paidFrom(payment, accountId)
+                utilityPlanner.paidFrom(payment, captured.accountId)
                 capturedDao.save(
                     captured.copy(status = CapturedTransactionEntity.STATUS_MERGED, transactionId = payment.id)
                 )
@@ -263,14 +303,16 @@ class CaptureProcessor @Inject constructor(
         val item = topUpFrom(captured, fromCard) ?: captured
         capturedDao.save(item)
 
+        // the card is known: next what you use it for there
+        val guess = if (item.isTransfer) null else guess(item)
         val addedId = if (config.addWithoutReview && item.readyToAdd() && !isPossibleDuplicate(item)) {
-            addAsCaptured(item)
+            addAsCaptured(item, guess?.categoryId)
         } else {
             null
         }
         if (notify) {
             // not sure what it was: the notification asks
-            val choices = if (item.isTransfer) emptyList() else categoryChoices(guess)
+            val choices = categoryChoices(guess)
             if (addedId != null) {
                 notifications.added(item, transactionDao.findById(addedId)?.title, choices)
             } else {
@@ -340,12 +382,12 @@ class CaptureProcessor @Inject constructor(
         cardBills.onPayment(transfer)
     }
 
-    private suspend fun addAsCaptured(item: CapturedTransactionEntity): UUID? {
+    private suspend fun addAsCaptured(item: CapturedTransactionEntity, categoryId: UUID? = null): UUID? {
         val accountId = item.accountId ?: return null
         return add(
             captured = item,
             accountId = accountId,
-            categoryId = item.categoryId,
+            categoryId = categoryId,
             title = null,
             toAccountId = item.toAccountId,
         )
@@ -357,10 +399,6 @@ class CaptureProcessor @Inject constructor(
         if (captured.type != TransactionType.INCOME || cardAccountId == null || cardAccountId == accountId) return null
         return captured.asTransfer(from = cardAccountId, to = accountId)
     }
-
-    private suspend fun String?.toExistingAccountId(): UUID? = this
-        ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        ?.takeIf { accountDao.findById(it) != null }
 
     private fun CapturedTransactionEntity.asTransfer(from: UUID, to: UUID): CapturedTransactionEntity = copy(
         type = TransactionType.TRANSFER,
@@ -408,7 +446,8 @@ class CaptureProcessor @Inject constructor(
         }
         // a transfer doesn't need a name; anything else gets the one you used last time
         val finalTitle = title?.takeIf { it.isNotBlank() }
-            ?: suggestedTitle(captured.copy(categoryId = categoryId)).takeIf { toAccount == null }
+            ?: suggestedTitle(captured.copy(accountId = accountId, categoryId = categoryId))
+                .takeIf { toAccount == null }
 
         val transactionId = UUID.randomUUID()
         // the item is claimed now: whatever happens, don't leave it stuck as "adding"
@@ -448,15 +487,66 @@ class CaptureProcessor @Inject constructor(
                 type = type,
                 accountId = accountId,
                 toAccountId = toAccountId,
+                categoryId = categoryId,
                 status = CapturedTransactionEntity.STATUS_ADDED,
                 transactionId = transactionId,
                 note = note,
             )
         )
+        history = null
         notifications.dismiss(captured.id)
+        rememberCard(captured, accountId, toAccountId)
         // paying a card can pay its planned bill
         cardBills.onAdded(transactionId)
         return transactionId
+    }
+
+    /**
+     * Whether choosing [accountId] for [captured] links its card to that account: a card that isn't
+     * linked yet (a new supplementary card, a second card, a replaced one) is only asked about once.
+     */
+    suspend fun remembersCard(captured: CapturedTransactionEntity, accountId: UUID): Boolean {
+        // a joined transfer is two texts, about two of your accounts
+        if (accountId == captured.accountId || captured.type == TransactionType.TRANSFER) return false
+        val config = settingsStore.current()
+        return withCard(config, captured, accountId, accountIds()) != config
+    }
+
+    /** [captured] was added to [accountId], or as a transfer from it [to] another account. */
+    private suspend fun rememberCard(captured: CapturedTransactionEntity, accountId: UUID, to: UUID?) {
+        // a card's "payment received" is about the account the money reached
+        val cardAccountId = to?.takeIf { captured.type == TransactionType.INCOME } ?: accountId
+        if (!remembersCard(captured, cardAccountId)) return
+        val accounts = accountIds()
+        settingsStore.update { config -> withCard(config, captured, cardAccountId, accounts) }
+        onCardsLinked()
+    }
+
+    private fun withCard(
+        config: AutoCaptureConfig,
+        captured: CapturedTransactionEntity,
+        accountId: UUID,
+        accounts: Set<String>,
+    ): AutoCaptureConfig =
+        CaptureLogic.withCard(config, captured.bankId, captured.last4, accountId.toString(), accounts)
+
+    private suspend fun accountIds(): Set<String> = accountDao.findAll().map { it.id.toString() }.toSet()
+
+    /** Cards were linked: the transactions of those cards that wait for review go to their account. */
+    suspend fun onCardsLinked() {
+        capturedDao.findPending()
+            .filter { it.type != TransactionType.TRANSFER && (it.accountId == null || it.last4 != null) }
+            .forEach { waiting ->
+                val accountId = accountFor(
+                    bankId = waiting.bankId,
+                    last4 = waiting.last4,
+                    isCreditCard = waiting.isCreditCard == true,
+                    cardPayment = waiting.amount.takeIf { waiting.isTransfer },
+                )
+                if (accountId != null && accountId != waiting.accountId) {
+                    capturedDao.updatePendingAccount(waiting.id, accountId)
+                }
+            }
     }
 
     /**
@@ -490,52 +580,77 @@ class CaptureProcessor @Inject constructor(
         }
 
     /**
-     * What you called a purchase like this there - learned from your own transactions, so
-     * renaming one anywhere in the app teaches it: of the same category, for about as much
-     * ("Fuel" or "Snacks" at a petrol station). Else what you called the shop last time, else
-     * your title that names the shop ("Nesto" for NESTO CENTER LLC), else the bank's name made
-     * readable.
+     * The category for [captured] when it's on [accountId]: the one you picked on its notification,
+     * else what that card is used for there (see [PurchaseGuess.category]).
      */
+    suspend fun suggestedCategory(captured: CapturedTransactionEntity, accountId: UUID?): UUID? =
+        captured.categoryId ?: guess(captured.copy(accountId = accountId))?.categoryId
+
+    /** What you'd call this purchase, going by its category: see [PurchaseGuess.title]. */
     suspend fun suggestedTitle(captured: CapturedTransactionEntity): String? {
-        val past = pastPurchases(captured.merchant, captured.type, exclude = captured.transactionId)
-        val sameCategory = captured.categoryId?.let { id -> past.filter { it.categoryId == id } }.orEmpty()
-        val like = PurchaseGuess.guess(sameCategory.ifEmpty { past }, captured.amount)?.like
-        return like?.title?.takeIf { it.isNotBlank() }
-            ?: lastTransactionAt(captured.merchant, captured.amount)?.title?.takeIf { it.isNotBlank() }
-            ?: lastTransactionTitledLike(captured.merchant)?.title
-            ?: captured.merchant?.let(MerchantNames::tidy)
+        val purchase = purchase(captured)
+        val history = history(except = captured.transactionId)
+        return withContext(dispatchers.default) { PurchaseGuess.title(purchase, captured.categoryId, history) }
+    }
+
+    private suspend fun guess(captured: CapturedTransactionEntity): PurchaseGuess.Guess? {
+        val purchase = purchase(captured)
+        val history = history(except = captured.transactionId)
+        val categories = categoryDao.findAll().associate { it.id to it.name }
+        return withContext(dispatchers.default) { PurchaseGuess.category(purchase, history, categories) }
+    }
+
+    /** [captured] as the guess reads it: the amount in the account's currency, like your past ones. */
+    private suspend fun purchase(captured: CapturedTransactionEntity): NewPurchase {
+        val baseCurrency = settingsDao.findFirst().currency
+        val currency = captured.accountId?.let { accountDao.findById(it) }?.currency ?: baseCurrency
+        val hasRate = exchangeRatesLogic.canConvert(baseCurrency, captured.currency, currency)
+        return NewPurchase(
+            type = captured.type,
+            accountId = captured.accountId,
+            amount = if (hasRate) {
+                convert(captured.amount, captured.currency, currency, baseCurrency)
+            } else {
+                captured.amount
+            },
+            at = captured.receivedAt,
+            merchant = captured.merchant,
+        )
     }
 
     /**
-     * Your past purchases of [type] at the shop the bank calls [merchant], newest first: at the
-     * very same shop, or elsewhere in its chain ("EMARAT 7225 AL TERHAB" for "Emarat - Atrium C-Stor").
+     * Your spending and income of the last years, [except] the transaction in question. Read once
+     * for the many messages of an inbox scan or the review list.
      */
-    private suspend fun pastPurchases(
-        merchant: String?,
-        type: TransactionType,
-        exclude: UUID? = null,
-    ): List<PurchaseGuess.Past<TransactionEntity>> {
-        val key = MerchantNames.key(merchant) ?: return emptyList()
-        return transactionDao.findAllByBankDetailsMatchingPattern("%${key.substringBefore(' ')}%")
-            .asSequence()
-            .filter { it.type == type && it.id != exclude }
-            .mapNotNull { trn ->
-                val categoryId = trn.categoryId ?: return@mapNotNull null
-                val known = MerchantNames.key(trn.bankDetails?.substringBefore(DETAILS_SEPARATOR))
-                    ?: return@mapNotNull null
-                val weight = when {
-                    MerchantNames.sameShop(known, key) -> SAME_SHOP_WEIGHT
-                    MerchantNames.sameChain(known, key) -> SAME_CHAIN_WEIGHT
-                    else -> return@mapNotNull null
-                }
-                PurchaseGuess.Past(trn, categoryId, trn.amount, weight)
-            }
-            .take(HISTORY)
-            .toList()
+    private suspend fun history(except: UUID?): List<PastPurchase> {
+        val now = Instant.now()
+        val known = history?.takeIf { it.readAt.plus(HISTORY_KEPT).isAfter(now) }
+            ?: History(
+                readAt = now,
+                purchases = transactionDao.findAllBetween(now.minus(HISTORY), now.plus(PAIRING_WINDOW))
+                    .filter { it.type != TransactionType.TRANSFER }
+                    .mapNotNull { it.toPastPurchase() },
+            ).also { history = it }
+        return known.purchases.filter { it.id != except }
+    }
+
+    private class History(val readAt: Instant, val purchases: List<PastPurchase>)
+
+    private fun TransactionEntity.toPastPurchase(): PastPurchase? = dateTime?.let { at ->
+        PastPurchase(
+            id = id,
+            type = type,
+            accountId = accountId,
+            categoryId = categoryId,
+            amount = amount,
+            at = at,
+            merchant = bankDetails?.substringBefore(DETAILS_SEPARATOR),
+            title = title,
+        )
     }
 
     /** When the guess isn't sure: it and the next most likely, to pick on the notification. */
-    private suspend fun categoryChoices(guess: PurchaseGuess.Guess<TransactionEntity>?): List<CategoryChoice> {
+    private suspend fun categoryChoices(guess: PurchaseGuess.Guess?): List<CategoryChoice> {
         val runnerUp = guess?.runnerUp?.takeUnless { guess.sure } ?: return emptyList()
         return listOf(guess.categoryId, runnerUp).mapNotNull { id ->
             categoryDao.findById(id)?.let { CategoryChoice(id, it.name) }
@@ -543,12 +658,7 @@ class CaptureProcessor @Inject constructor(
     }
 
     private suspend fun choicesFor(item: CapturedTransactionEntity): List<CategoryChoice> =
-        if (item.isTransfer || item.type == TransactionType.TRANSFER) {
-            emptyList()
-        } else {
-            val past = pastPurchases(item.merchant, item.type, exclude = item.transactionId)
-            categoryChoices(PurchaseGuess.guess(past, item.amount))
-        }
+        if (item.isTransfer || item.type == TransactionType.TRANSFER) emptyList() else categoryChoices(guess(item))
 
     /**
      * A category picked on the notification: the transaction gets it (or the one waiting for
@@ -567,38 +677,11 @@ class CaptureProcessor @Inject constructor(
             )
         }
         capturedDao.save(chosen)
+        history = null
         notifications.categoryChosen(chosen, categoryDao.findById(categoryId)?.name.orEmpty())
     }
 
-    /**
-     * Your most recent transaction at the shop the bank calls [merchant]. The same wording can
-     * mean different things ("Inward Clearing Debit" is any cheque), so one for the same
-     * [amount] comes first: the same rent cheque, the same salary.
-     */
-    private suspend fun lastTransactionAt(merchant: String?, amount: Double): TransactionEntity? {
-        val key = MerchantNames.key(merchant) ?: return null
-        val atShop = transactionDao.findAllByBankDetailsMatchingPattern("%${key.substringBefore(' ')}%")
-            .filter { trn ->
-                val known = MerchantNames.key(trn.bankDetails?.substringBefore(DETAILS_SEPARATOR))
-                known != null && MerchantNames.sameShop(known, key)
-            }
-        return atShop.firstOrNull { abs(it.amount - amount) < SAME_AMOUNT } ?: atShop.firstOrNull()
-    }
-
-    /** Your most recent transaction titled like the shop: "Nesto" for NESTO CENTER LLC. */
-    private suspend fun lastTransactionTitledLike(merchant: String?): TransactionEntity? {
-        val key = MerchantNames.key(merchant) ?: return null
-        val start = key.substringBefore(' ').takeIf { it.length >= TITLE_START }?.take(TITLE_START) ?: return null
-        val matches = transactionDao.findAllByTitleMatchingPattern("%$start%").mapNotNull { trn ->
-            val score = trn.title?.let { MerchantNames.titleMatch(it, key) } ?: 0
-            if (score > 0) trn to score else null
-        }
-        // the title that names the most of the shop, then the most recent
-        val best = compareBy<Pair<TransactionEntity, Int>> { it.second }.thenBy { it.first.dateTime ?: Instant.EPOCH }
-        return matches.maxWithOrNull(best)?.first
-    }
-
-    /** "GALADARI ICE CREAM CO LLC", plus the original amount when it was in another currency. */
+    /** "SNOWFLAKE ICE CREAM CO LLC", plus the original amount when it was in another currency. */
     private fun bankDetails(captured: CapturedTransactionEntity, accountCurrency: String): String? {
         val foreignAmount = "${captured.currency} ${captured.amount.format(captured.currency)}"
             .takeUnless { captured.currency.equals(accountCurrency, ignoreCase = true) }
@@ -687,17 +770,12 @@ class CaptureProcessor @Inject constructor(
         private val SAME_NOTIFICATION_WINDOW: Duration = Duration.ofMinutes(2)
         private val SAME_MESSAGE_WINDOW: Duration = Duration.ofDays(1)
         private const val DETAILS_SEPARATOR = " · "
-        private const val SAME_AMOUNT = 0.01
 
-        /** Letters of a shop's name to look titles up by ("bay" finds "Baybites" and "Bay Bites"). */
-        private const val TITLE_START = 3
+        /** How far back past purchases are looked at. */
+        private val HISTORY: Duration = Duration.ofDays(3 * 365)
 
-        /** A purchase at the very same shop says more about a new one than one elsewhere in the chain. */
-        private const val SAME_SHOP_WEIGHT = 2.0
-        private const val SAME_CHAIN_WEIGHT = 1.0
-
-        /** How many past purchases at a shop are looked at, newest first. */
-        private const val HISTORY = 60
+        /** What you change elsewhere in the app counts after this long at the latest. */
+        private val HISTORY_KEPT: Duration = Duration.ofSeconds(30)
 
         /** How far apart the two messages about one transfer can be (see [CaptureLogic.otherHalf]). */
         private val PAIRING_WINDOW: Duration = Duration.ofDays(3)

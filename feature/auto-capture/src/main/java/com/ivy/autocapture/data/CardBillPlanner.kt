@@ -24,6 +24,7 @@ import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 /**
  * A card's statement text, from any bank (see CardBillParser), becomes a planned payment into the
@@ -56,13 +57,7 @@ class CardBillPlanner @Inject constructor(
     @Suppress("ReturnCount")
     suspend fun plan(bill: CardBill, receivedAt: Instant, today: LocalDate = LocalDate.now()) {
         val config = settingsStore.current()
-        val creditCards = accountDao.findAll()
-            .filter { it.accountType == AccountEntity.TYPE_CREDIT_CARD }
-            .map { it.id.toString() }
-            .toSet()
-        val card = CaptureLogic.linkedCardId(config.links, bill.bankId, bill.last4, creditCards)
-            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            ?.let { accountDao.findById(it) }
+        val card = cardBilled(bill, config.links, receivedAt)
         if (!config.planCardBills || card == null || bill.dueDate.isBefore(today)) return
         val key = CardBillRules.key(card.id, bill.dueDate)
         val ruleId = CardBillRules.ruleId(card.id, bill.dueDate)
@@ -84,6 +79,39 @@ class CardBillPlanner @Inject constructor(
             .filter { it.recurringRuleId == null && it.dateTime?.isBefore(paidSince) == false }
             .sortedBy { it.dateTime }
             .forEach { onPayment(it) }
+    }
+
+    /**
+     * The card a statement is for (see [CaptureLogic.linkedCardId]). When the bank has several of
+     * your cards and the text doesn't say which, it's the only one that owes about that much,
+     * else the only one with a payment due that day, else the one linked to everything else.
+     */
+    private suspend fun cardBilled(bill: CardBill, links: List<CardLink>, at: Instant): AccountEntity? {
+        val accounts = accountDao.findAll().associateBy { it.id.toString() }
+        val creditCards = accounts.filterValues { it.accountType == AccountEntity.TYPE_CREDIT_CARD }.keys
+        val cardIds = CaptureLogic.creditCardsAt(links, bill.bankId, creditCards)
+        if (bill.last4 != null || cardIds.size < 2) {
+            return accounts[CaptureLogic.linkedCardId(links, bill.bankId, bill.last4, creditCards)]
+        }
+        val cards = cardIds.mapNotNull { accounts[it] }
+        return cards.singleOrNull { abs(owed(it.id, at) - bill.totalDue) <= bill.totalDue * AboutAsMuch }
+            ?: cards.singleOrNull { it.paymentDueDay == bill.dueDate.dayOfMonth }
+            ?: accounts[CaptureLogic.otherCard(links, bill.bankId, cardIds)]
+    }
+
+    /** What the card owed [at] that time, going by its transactions here. */
+    private suspend fun owed(cardId: UUID, at: Instant): Double {
+        fun List<TransactionEntity>.before(): List<TransactionEntity> = filter { it.dateTime?.isAfter(at) == false }
+        val spent = transactionDao.findAllByAccount(cardId).before()
+            .sumOf { if (it.type == TransactionType.INCOME) -it.amount else it.amount }
+        val paid = transactionDao.findAllTransfersToAccount(cardId).before().sumOf { it.toAmount ?: it.amount }
+        return spent - paid
+    }
+
+    /** Which of these [cards] (account ids) a payment of [amount] is for: the only one with that much to pay. */
+    suspend fun cardPaid(cards: List<String>, amount: Double): String? = cards.singleOrNull { card ->
+        val cardId = runCatching { UUID.fromString(card) }.getOrNull()
+        cardId != null && pendingBills(cardId).any { CardBillRules.isAll(amount, it.toAmount ?: it.amount) }
     }
 
     private suspend fun save(bill: CardBill, card: AccountEntity, payer: Payer, ruleId: UUID) {
@@ -231,6 +259,9 @@ class CardBillPlanner @Inject constructor(
 
         /** Payments made earlier than this before a bill's due date are for an older statement. */
         val PaymentWindow: Duration = Duration.ofDays(30)
+
+        /** A statement and what the app has for the card can differ by a fee or a late purchase. */
+        const val AboutAsMuch = 0.05
 
         const val DefaultCurrency = "AED"
     }

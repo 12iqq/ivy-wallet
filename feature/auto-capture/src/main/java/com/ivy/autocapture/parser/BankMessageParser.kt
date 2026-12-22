@@ -23,7 +23,7 @@ data class ParsedMessage(
     val amount: Double,
     val currency: String,
     val merchant: String?,
-    /** Last 4 digits of the card or account the message refers to. */
+    /** Last digits of the card or account the message refers to: 4, or the 3 some banks show. */
     val last4: String?,
     /** true = credit card, false = debit card / account, null = unknown. */
     val isCreditCard: Boolean?,
@@ -121,7 +121,8 @@ object GenericMessageParser {
 
     private val debitPhrases = listOf(
         "purchase", "purchased", "spent", "used for", "used at", "was used", "paid",
-        "debited", "drawn from", "withdrawn", "withdrawal", "transaction of", "trxn", "txn of", "trx of",
+        "debited", "drawn from", "withdrawn", "withdrawal", "transaction of", "trxn", "txn of", "txn. of",
+        "trx of", "trx. of",
         "charged", "payment to", "transfer to", "transferred to", "sent to", "pos ",
         "atm", "bill payment", "direct debit",
         // "payment of ... received" is handled as a credit before these are checked
@@ -147,8 +148,10 @@ object GenericMessageParser {
         "savings",
     )
 
+    // "card ending 1234", "XXXX1234"; ADIB hides all but 3 digits: "card ending *234"
     private val last4Regex = Regex(
-        """(?:(?:[Xx*•]{2,}[ -]?)|(?:ending\s*(?:with|in|no\.?)?\s*[:\-]?\s*)|(?:card\s*(?:no\.?|number)?\s*[:\-]?\s*[Xx*•]*))(\d{4})\b""",
+        """(?:(?:[Xx*•]{2,}[ -]?)|(?:ending\s*(?:with|in|no\.?)?\s*[:\-]?\s*[Xx*•]*)|""" +
+            """(?:card\s*(?:no\.?|number)?\s*[:\-]?\s*[Xx*•]*))(\d{4}|(?<=[Xx*•])\d{3})\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -217,7 +220,7 @@ object GenericMessageParser {
             amount = amount,
             currency = group("currency")?.normalizeCurrency() ?: profile.defaultCurrency,
             merchant = group("merchant")?.cleanMerchant(),
-            // a transfer's other card ("topped up using card ending 2060") is not this account
+            // a transfer's other card ("topped up using card ending 5678") is not this account
             last4 = group("last4") ?: last4Regex.find(text)?.groupValues?.get(1)?.takeUnless { pattern.isTransfer },
             isCreditCard = pattern.isCreditCard ?: isCreditCard(text.lowercase()),
             availableBalance = availableBalance(text),
@@ -287,7 +290,7 @@ object GenericMessageParser {
         .firstOrNull { candidate ->
             !candidate.startsWith("your", ignoreCase = true) &&
                 !candidate.matches(Regex("""(?i)[x*\d\s]+""")) &&
-                // "from a/c no. 089-520-..." is the account, not the shop
+                // "from a/c no. 012-345-..." is the account, not the shop
                 listOf("card", "account", "a/c").none { candidate.contains(it, ignoreCase = true) } &&
                 // "to the value of AED 1.00 made at ..." is the amount, not the shop
                 !amountInText.containsMatchIn(candidate)
@@ -310,13 +313,13 @@ internal fun String.normalizeCurrency(): String? = when (val upper = uppercase()
     else -> upper.takeIf { it.length == 3 }
 }
 
-// "CHQ:100004-I/W CLEARING C" -> "I/W CLEARING C"
+// "CHQ:100001-I/W CLEARING C" -> "I/W CLEARING C"
 private val chequeNumber = Regex("""(?i)^CHQ:?\s*\d+\s*-\s*""")
 
-// "SEWA PAYMENT-001UPSW22177" -> "SEWA PAYMENT", but "D586-TEXAS RHOUSE" stays
+// "SEWA PAYMENT-001UPSW26070" -> "SEWA PAYMENT", but "D123-PALM GRILL" stays
 private val referenceCode = Regex("""\s*-\s*(?=[A-Za-z0-9 :/]*\d)[A-Za-z0-9 :/]+$""")
 
-// "Vox Cinemas, Dubai" -> "Vox Cinemas", "Tabby, 800 82229" -> "Tabby"
+// "Lotus Cinemas, Dubai" -> "Lotus Cinemas", "Tabby, 800 82229" -> "Tabby"
 private val placeAfterComma = Regex("""\s*,\s*[A-Za-z0-9][A-Za-z0-9 ]*$""")
 
 @Suppress("MagicNumber")

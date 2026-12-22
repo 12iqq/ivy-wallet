@@ -8,6 +8,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 
 /** Decisions about a card bill's planned payment, kept apart from the database. */
 object CardBillRules {
@@ -48,6 +49,9 @@ object CardBillRules {
 
     /** [paid] into the card is all that's [left] of its bill, or more. */
     fun covers(paid: Double, left: Double): Boolean = paid > left - AMOUNT_TOLERANCE
+
+    /** [paid] is exactly what's [left] of a bill. */
+    fun isAll(paid: Double, left: Double): Boolean = abs(paid - left) < AMOUNT_TOLERANCE
 
     /** "Total due AED 1,234.56 · Minimum AED 100.00", kept with the planned payment */
     fun description(bill: CardBill): String = listOfNotNull(

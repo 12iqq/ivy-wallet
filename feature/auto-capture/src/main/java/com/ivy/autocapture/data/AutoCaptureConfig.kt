@@ -1,5 +1,6 @@
 package com.ivy.autocapture.data
 
+import com.ivy.autocapture.parser.UaeBanks
 import com.ivy.base.model.TransactionType
 import com.ivy.data.db.entity.CapturedTransactionEntity
 import kotlinx.serialization.Serializable
@@ -35,7 +36,8 @@ enum class SmsCheck(val hours: Int) {
 
 /**
  * Links messages of a bank (optionally a specific card/account by its last 4 digits)
- * to an Ivy Wallet account.
+ * to an Ivy Wallet account. Several cards can go to one account: a supplementary card
+ * shares the main card's limit and statement.
  */
 @Serializable
 data class CardLink(
@@ -72,6 +74,9 @@ data class AutoCaptureConfig(
 object CaptureLogic {
     private const val AmountTolerance = 0.01
 
+    /** Fewer digits than this could be any card. */
+    private const val MinDigits = 3
+
     /** A card payment can be confirmed by the card a day after the bank sent it. */
     private val TransferWindow: Duration = Duration.ofDays(3)
 
@@ -97,35 +102,95 @@ object CaptureLogic {
         config.mode.readsSms && config.readWalletNotifications && !config.smsCheck.scheduled
 
     /**
-     * Best account for a message: exact card match, then the bank's catch-all link,
-     * then (if the bank has exactly one link) that one.
+     * Whether two card endings can be the same card: some texts show fewer digits than the card's
+     * last 4 ("*234" is a card ending 1234).
+     */
+    fun sameCard(a: String?, b: String?): Boolean = !a.isNullOrBlank() && !b.isNullOrBlank() &&
+        minOf(a.length, b.length) >= MinDigits && (a.endsWith(b) || b.endsWith(a))
+
+    /**
+     * The accounts linked with the card ending [last4]. More than one when the text shows too few
+     * digits to tell two cards apart (or, for Google Wallet, when two banks' cards end alike).
+     */
+    fun accountsOfCard(links: List<CardLink>, last4: String?): List<String> =
+        links.filter { last4 != null && it.last4 == last4 }
+            .ifEmpty { links.filter { sameCard(it.last4, last4) } }
+            .map { it.accountId }
+            .distinct()
+
+    /**
+     * Best account for a message: the one linked with its card, then the bank's catch-all link,
+     * then, for a text without a card number, the only account linked to the bank. null when it's
+     * better to ask.
      */
     fun linkedAccountId(links: List<CardLink>, bankId: String, last4: String?): String? {
         val bankLinks = links.filter { it.bankId == bankId }
-        return bankLinks.firstOrNull { last4 != null && it.last4 == last4 }?.accountId
-            ?: bankLinks.firstOrNull { it.last4.isNullOrBlank() }?.accountId
-            ?: bankLinks.singleOrNull()?.takeIf { last4 == null }?.accountId
+        val card = accountsOfCard(bankLinks, last4)
+        return if (card.isNotEmpty()) {
+            card.singleOrNull()
+        } else {
+            bankLinks.firstOrNull { it.last4.isNullOrBlank() }?.accountId
+                ?: bankLinks.map { it.accountId }.distinct().singleOrNull()?.takeIf { last4 == null }
+        }
     }
 
+    /** Your credit cards at the bank ([creditCards]: ids of your credit card accounts). */
+    fun creditCardsAt(links: List<CardLink>, bankId: String, creditCards: Set<String>): List<String> =
+        links.filter { it.bankId == bankId && it.accountId in creditCards }.map { it.accountId }.distinct()
+
     /**
-     * The credit card a text from the bank is about ([creditCards]: ids of your credit card
-     * accounts): the one linked with [last4], else the bank's only credit card, for texts that
-     * name the card by its first digits ("Credit Card starting with 512345") or not at all;
-     * else as [linkedAccountId].
+     * The credit card a text from the bank is about: the one linked with [last4], else the bank's
+     * only credit card, for texts that name the card by its first digits ("Credit Card starting
+     * with 512345") or not at all; else as [linkedAccountId]. null when the bank has several and
+     * the text doesn't say which: then the amount can tell (see [CardBillPlanner]), else [otherCard].
      */
     fun linkedCardId(links: List<CardLink>, bankId: String, last4: String?, creditCards: Set<String>): String? {
-        val bankLinks = links.filter { it.bankId == bankId }
-        return bankLinks.firstOrNull { last4 != null && it.last4 == last4 }?.accountId
-            ?: bankLinks.map { it.accountId }.distinct().singleOrNull { it in creditCards }?.takeIf { last4 == null }
-            ?: linkedAccountId(links, bankId, last4)
+        val cards = if (last4 == null) creditCardsAt(links, bankId, creditCards) else emptyList()
+        return if (cards.isEmpty()) linkedAccountId(links, bankId, last4) else cards.singleOrNull()
     }
+
+    /** The one of the bank's [cards] that gets everything not linked by its digits, if you chose one. */
+    fun otherCard(links: List<CardLink>, bankId: String, cards: List<String>): String? =
+        links.firstOrNull { it.bankId == bankId && it.last4.isNullOrBlank() }?.accountId?.takeIf { it in cards }
 
     /**
      * Account for a Google Wallet payment: Wallet doesn't name the bank,
      * so match the card's last 4 digits against links of any bank.
      */
     fun linkedAccountIdByLast4(links: List<CardLink>, last4: String?): String? =
-        last4?.let { digits -> links.firstOrNull { it.last4 == digits }?.accountId }
+        accountsOfCard(links, last4).singleOrNull()
+
+    /**
+     * [config] with a card you just chose an account for in review, so its next texts go there:
+     * a new supplementary card, a second card, or the number a replaced card got. Unchanged when
+     * the text has no card number or the card is linked already, to one of your [accounts].
+     */
+    fun withCard(
+        config: AutoCaptureConfig,
+        bankId: String,
+        last4: String?,
+        accountId: String,
+        accounts: Set<String>,
+    ): AutoCaptureConfig {
+        val links = config.links.filter { it.accountId in accounts }
+        // Wallet doesn't name the bank: it's the one the account is linked to
+        val fromWallet = bankId == UaeBanks.GOOGLE_WALLET.id
+        val bank = if (fromWallet) {
+            links.filter { it.accountId == accountId }.map { it.bankId }.distinct().singleOrNull()
+        } else {
+            bankId
+        }
+        val linked = accountsOfCard(if (fromWallet) links else links.filter { it.bankId == bankId }, last4)
+        return if (bank == null || last4.isNullOrBlank() || linked.isNotEmpty()) {
+            config
+        } else {
+            config.copy(
+                // instead of a link left from an account that's gone
+                links = config.links.filterNot { it.bankId == bank && it.last4 == last4 } +
+                    CardLink(bank, last4, accountId)
+            )
+        }
+    }
 
     /**
      * Card endings that used to be typed on accounts ([endings]: account id -> last 4 digits),

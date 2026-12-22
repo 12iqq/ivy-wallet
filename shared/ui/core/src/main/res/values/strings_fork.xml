@@ -63,11 +63,13 @@
     <string name="test_a_message_hint">Paste a bank SMS here to see what Ivy understands</string>
     <string name="sender">Sender</string>
     <string name="not_recognized">Not recognized as a transaction</string>
+    <string name="bank_not_ticked">Tick %1$s under My banks &amp; cards to read its messages</string>
     <string name="review_transactions">Review transactions</string>
     <string name="review_transactions_empty">Nothing to review. New bank transactions will show up here.</string>
     <string name="n_to_review">%1$d to review</string>
     <string name="add_all">Add all</string>
     <string name="choose_account">Choose account</string>
+    <string name="card_will_be_linked">··%1$s will go to %2$s from now on</string>
     <string name="possible_duplicate">Possible duplicate of a transaction you already entered</string>
     <string name="sms_permission_needed">Allow Ivy to read SMS so it can detect bank alerts. Messages never leave your phone.</string>
     <string name="grant_permission">Grant permission</string>

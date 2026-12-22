@@ -3,10 +3,10 @@ package com.ivy.domain.utilities
 import com.ivy.base.legacy.SharedPrefs
 import com.ivy.base.model.TransactionType
 import com.ivy.data.db.dao.fake.FakeAccountDao
+import com.ivy.data.db.dao.fake.FakeCapturedTransactionDao
 import com.ivy.data.db.dao.fake.FakePlannedPaymentDao
 import com.ivy.data.db.dao.fake.FakeTransactionDao
 import com.ivy.data.db.dao.fake.FakeUtilityBillDao
-import com.ivy.data.db.dao.write.CapturedTransactionDao
 import com.ivy.data.db.entity.AccountEntity
 import com.ivy.data.db.entity.CapturedTransactionEntity
 import com.ivy.data.db.entity.TransactionEntity
@@ -14,8 +14,6 @@ import com.ivy.data.db.entity.UtilityBillEntity
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.Instant
@@ -37,7 +35,7 @@ class UtilityBillPlannerTest {
     private val transactions = FakeTransactionDao()
     private val rules = FakePlannedPaymentDao()
     private val accounts = FakeAccountDao()
-    private val captured = FakeCapturedDao()
+    private val captured = FakeCapturedTransactionDao()
     private val planner = UtilityBillPlanner(prefs, bills, transactions, transactions, rules, accounts, captured)
 
     private val bank = AccountEntity(name = "Bank", color = 0, orderNum = 0.0)
@@ -218,59 +216,4 @@ class UtilityBillPlannerTest {
         transactionId = null,
         fingerprint = "bank-text",
     )
-
-    private class FakeCapturedDao : CapturedTransactionDao {
-        private val items = mutableMapOf<UUID, CapturedTransactionEntity>()
-
-        override suspend fun save(value: CapturedTransactionEntity) {
-            items[value.id] = value
-        }
-
-        override fun pendingFlow(): Flow<List<CapturedTransactionEntity>> = flowOf(pending())
-
-        override suspend fun findPending(): List<CapturedTransactionEntity> = pending()
-
-        override fun pendingCountFlow(): Flow<Int> = flowOf(pending().size)
-
-        override suspend fun findById(id: UUID): CapturedTransactionEntity? = items[id]
-
-        override suspend fun findAdded(): List<CapturedTransactionEntity> = items.values.filter {
-            it.transactionId != null
-        }
-
-        override suspend fun findReceivedBetween(from: Instant, to: Instant): List<CapturedTransactionEntity> =
-            items.values.filter { !it.receivedAt.isBefore(from) && !it.receivedAt.isAfter(to) }
-
-        override suspend fun countByFingerprint(fingerprint: String): Int =
-            items.values.count { it.fingerprint == fingerprint }
-
-        override suspend fun countByFingerprintBetween(fingerprint: String, from: Instant, to: Instant): Int =
-            findReceivedBetween(from, to).count { it.fingerprint == fingerprint }
-
-        override suspend fun claimPending(id: UUID, status: String): Int {
-            val item = items[id]?.takeIf { it.status == CapturedTransactionEntity.STATUS_PENDING } ?: return 0
-            items[id] = item.copy(status = status)
-            return 1
-        }
-
-        override suspend fun updateStatus(id: UUID, status: String, transactionId: UUID?) {
-            items[id]?.let { items[id] = it.copy(status = status, transactionId = transactionId) }
-        }
-
-        override suspend fun countFromSourceBetween(
-            source: String,
-            amount: Double,
-            currency: String,
-            last4: String?,
-            from: Instant,
-            to: Instant,
-        ): Int = 0
-
-        override suspend fun deleteHandledBefore(before: Instant) {
-            items.values.removeAll { it.status != CapturedTransactionEntity.STATUS_PENDING && it.receivedAt < before }
-        }
-
-        private fun pending(): List<CapturedTransactionEntity> =
-            items.values.filter { it.status == CapturedTransactionEntity.STATUS_PENDING }
-    }
 }

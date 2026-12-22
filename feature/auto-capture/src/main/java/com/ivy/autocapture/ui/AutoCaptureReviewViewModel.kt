@@ -38,6 +38,8 @@ data class ReviewItem(
     val title: String?,
     /** Your own words for the description, e.g. typed in reply to the notification */
     val note: String?,
+    /** The card isn't linked yet: adding this links it to the account you chose for it. */
+    val linksCardTo: Account?,
     val possibleDuplicate: Boolean,
     /** Foreign currency without an exchange rate yet: adding would use a wrong amount. */
     val missingRate: Boolean,
@@ -183,29 +185,57 @@ class AutoCaptureReviewViewModel @Inject constructor(
             categoryRepository.findAll().toImmutableList().also { categories = it }
         }
         val transfer = chosenTransfer[id] ?: (type == TransactionType.TRANSFER || isTransfer)
-        // a card's "payment received" is the end of a transfer: the money came from elsewhere
-        val (fromId, toId) = when {
-            !transfer -> accountId to null
-            type == TransactionType.TRANSFER -> accountId to toAccountId
-            type == TransactionType.INCOME -> null to accountId
-            else -> accountId to null
+        // the card first, then the category, then the name: each goes by the one before
+        val (account, toAccount) = accountsOf(this, transfer, accountsNow)
+        val category = if (transfer) null else categoryOf(this, account, categoriesNow)
+        val title = chosenTitles[id] ?: if (transfer) {
+            null
+        } else {
+            processor.suggestedTitle(copy(accountId = account?.id, categoryId = category?.id?.value))
         }
-        val account = chosenAccounts[id] ?: accountsNow.firstOrNull { it.id == fromId }
+        // the account the text is about: where a card's payment arrived, else where the money left
+        val own = if (transfer && type == TransactionType.INCOME) toAccount else account
         return ReviewItem(
             captured = this,
             bankName = UaeBanks.byId(bankId)?.displayName ?: bankId,
             account = account,
             isTransfer = transfer,
-            toAccount = if (transfer) chosenToAccounts[id] ?: accountsNow.firstOrNull { it.id == toId } else null,
-            category = if (chosenCategories.containsKey(id)) {
-                chosenCategories[id]
-            } else {
-                categoriesNow.firstOrNull { it.id.value == categoryId }
-            },
-            title = chosenTitles[id] ?: if (transfer) null else processor.suggestedTitle(this),
+            toAccount = toAccount,
+            category = category,
+            title = title,
             note = chosenNotes[id] ?: note,
+            linksCardTo = own?.takeIf { processor.remembersCard(this, it.id) },
             possibleDuplicate = processor.isPossibleDuplicate(this),
             missingRate = processor.missingRate(this, account?.id),
         )
+    }
+
+    /** Its account and, for a [transfer], the one it goes to: the ones you chose, else what the text says. */
+    private fun accountsOf(
+        captured: CapturedTransactionEntity,
+        transfer: Boolean,
+        accounts: List<Account>,
+    ): Pair<Account?, Account?> {
+        // a card's "payment received" is the end of a transfer: the money came from elsewhere
+        val (fromId, toId) = when {
+            !transfer -> captured.accountId to null
+            captured.type == TransactionType.TRANSFER -> captured.accountId to captured.toAccountId
+            captured.type == TransactionType.INCOME -> null to captured.accountId
+            else -> captured.accountId to null
+        }
+        val account = chosenAccounts[captured.id] ?: accounts.firstOrNull { it.id == fromId }
+        val toAccount = chosenToAccounts[captured.id] ?: accounts.firstOrNull { it.id == toId }
+        return account to toAccount.takeIf { transfer }
+    }
+
+    /** The category you chose, also "none", else what you use [account] for there. */
+    private suspend fun categoryOf(
+        captured: CapturedTransactionEntity,
+        account: Account?,
+        categories: List<Category>,
+    ): Category? {
+        if (captured.id in chosenCategories) return chosenCategories[captured.id]
+        val suggested = processor.suggestedCategory(captured, account?.id)
+        return categories.firstOrNull { it.id.value == suggested }
     }
 }

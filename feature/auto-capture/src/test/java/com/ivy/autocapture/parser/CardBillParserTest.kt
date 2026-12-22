@@ -29,7 +29,7 @@ class CardBillParserTest {
     fun `Emirates Islamic mini statement`() {
         val bill = CardBillParser.parse(
             "eib",
-            "Credit Card Mini Statement\nCard Starting: 512345\nStatement Date: 31/10/2026\n" +
+            "Credit Card Mini Statement\nCard Starting: 512345\nStatement Date: 30/10/2026\n" +
                 "Minimum Amount Due: AED 100.00\nAmount to be paid to avoid charges:  AED 345.67\n" +
                 "Due Date: 25/11/2026\nPlease pay on or before due date to avoid commitment to donate amount."
         )

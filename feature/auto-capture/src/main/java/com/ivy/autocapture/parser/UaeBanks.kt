@@ -21,7 +21,7 @@ object UaeBanks {
         // ADCB's credit card key facts statement: 3.69% a month, late payment fee AED 241.50
         cardCosts = CardCosts(monthlyRatePercent = 3.69, lateFee = 241.50),
         patterns = listOf(
-            // "Credit Card XX1234 was used for AED45.00 on 06/10/2026 14:22:11 at Vox Cinemas, Dubai-AE."
+            // "Credit Card XX1234 was used for AED45.00 on 06/10/2026 14:22:11 at Lotus Cinemas, Dubai-AE."
             // "Your Cr.Card XXX1234 was used for AED45.00 on 06/10/2026 14:22:11 at CARREFOUR,DUBAI-AE."
             MessagePattern(
                 regex = Regex(
@@ -31,7 +31,7 @@ object UaeBanks {
                 direction = Direction.Debit,
                 isCreditCard = true,
             ),
-            // "AED612.00 debited from Acc/Cr.Card XXX1234 for SEWA on 02-09-2026 13:28:59 through ADCB Mobile App."
+            // "AED350.00 debited from Acc/Cr.Card XXX1234 for SEWA on 11-03-2026 09:41:07 through ADCB Mobile App."
             MessagePattern(
                 regex = Regex(
                     """(?i)$AMT\s+debited from Acc/Cr\.?\s*Card\s+[X*]*(?<last4>\d{4})\s+for\s+(?<merchant>.+?)\s+on\s+\d"""
@@ -39,7 +39,7 @@ object UaeBanks {
                 direction = Direction.Debit,
                 isCreditCard = true,
             ),
-            // "An amount of AED46.00 has been reversed to your Credit Card XXX1234 on 28/08/2026 00:00:43 by Vox Cinemas,Dubai-AE."
+            // "An amount of AED52.00 has been reversed to your Credit Card XXX1234 on 15/03/2026 08:20:31 by Lotus Cinemas,Dubai-AE."
             MessagePattern(
                 regex = Regex(
                     """(?i)amount of\s+$AMT\s+has been reversed to your (?:Cr\.?|Credit)\s*Card\s+[X*]*(?<last4>\d{4})""" +
@@ -48,7 +48,7 @@ object UaeBanks {
                 direction = Direction.Credit,
                 isCreditCard = true,
             ),
-            // "Your payment of AED 1234.56 against Credit Card no. XXX1234 was received at 03:32 PM on 08/09/2026."
+            // "Your payment of AED 1234.56 against Credit Card no. XXX1234 was received at 11:20 AM on 12/03/2026."
             MessagePattern(
                 regex = Regex(
                     """(?i)payment of\s+$AMT\s+against (?:Cr\.?|Credit)\s*Card\s+(?:no\.?\s*)?[X*]*(?<last4>\d{4})\s+was received"""
@@ -64,7 +64,7 @@ object UaeBanks {
         displayName = "Dubai Islamic Bank",
         senders = listOf("DIB", "DIBAlerts", "DIB-SMS", "DubaiIslamic", "ae.dib.mobile"),
         patterns = listOf(
-            // "POS Purchase of AED: 39.00 from a/c no. 012-345-6789***-01 on 01-NOV-2022 14:40 from KFC SAHARA. Available ..."
+            // "POS Purchase of AED: 31.00 from a/c no. 012-345-6789***-01 on 12-MAR-2025 13:05 from KFC MARINA. Available ..."
             MessagePattern(
                 regex = Regex(
                     """(?i)Purchase of\s+(?<currency>[A-Z]{3}):?\s*(?<amount>[\d,]+(?:\.\d+)?)\s+from a/c no\.?\s*[\dX*\-]+""" +
@@ -82,7 +82,7 @@ object UaeBanks {
                 isCreditCard = false,
                 isTransfer = true,
             ),
-            // "AED 2,500.00 has been drawn from A/C No. 012-345-678XXXX-01 as OWN ACCOUNT TRNSFER."
+            // "AED 1,111.00 has been drawn from A/C No. 012-345-678XXXX-01 as OWN ACCOUNT TRNSFER."
             MessagePattern(
                 regex = Regex(
                     """(?i)$AMT\s+has been drawn from A/C No\.?\s*[\dX*\-]+\s+as\s+(?<merchant>OWN ACCOUNT[^.]*)"""
@@ -91,8 +91,8 @@ object UaeBanks {
                 isCreditCard = false,
                 isTransfer = true,
             ),
-            // "AED 437.00 has been drawn from A/C No. 012-345-678XXXX-01 as SEWA PAYMENT-001UPSW22177. Available ..."
-            // "AED 700.00 has been withdrawn from your A/C no. 012-345-6789***-01 on 01-JUL-2026 as ATM CASH WITHDRAWAL."
+            // "AED 350.00 has been drawn from A/C No. 012-345-678XXXX-01 as SEWA PAYMENT-001UPSW26070. Available ..."
+            // "AED 300.00 has been withdrawn from your A/C no. 012-345-6789***-01 on 09-MAR-2026 as ATM CASH WITHDRAWAL."
             MessagePattern(
                 regex = Regex(
                     """(?i)$AMT\s+has been (?:drawn|withdrawn|debited) from (?:your )?A/C (?:No\.?)?\s*[\dX*\-]+""" +
@@ -101,7 +101,7 @@ object UaeBanks {
                 direction = Direction.Debit,
                 isCreditCard = false,
             ),
-            // "AED 4,500.00 has been credited to your a/c 012-345-678XXXX-01 as CDM CASH DEPOSIT. Available ..."
+            // "AED 1,800.00 has been credited to your a/c 012-345-678XXXX-01 as CDM CASH DEPOSIT. Available ..."
             MessagePattern(
                 regex = Regex(
                     """(?i)$AMT\s+has been credited to your a/c\s*[\dX*\-]+\s+as\s+(?<merchant>.+?)\.?\s+Available"""
@@ -109,7 +109,7 @@ object UaeBanks {
                 direction = Direction.Credit,
                 isCreditCard = false,
             ),
-            // "Salary amount of AED  6,000.00 credited to your A/C no. 012-345-6789***-01 on 01-MAR-2023."
+            // "Salary amount of AED  9,999.00 credited to your A/C no. 012-345-6789***-01 on 27-FEB-2026."
             MessagePattern(
                 regex = Regex("""(?i)(?<merchant>Salary) amount of\s+$AMT\s+credited"""),
                 direction = Direction.Credit,
@@ -171,10 +171,16 @@ object UaeBanks {
         displayName = "Sharjah Islamic Bank",
         senders = listOf("SIB", "SIBank", "SharjahIsl"),
     )
+
+    // "Trx. of AED45.00 on your card ending *234 at PALM GRILL, UAE is Approved. Avl. card bal is 4955.00.
+    // Trx Date: 14/01/27 13:05": the general reader handles it, by the 3 digits it shows of the card
     val ADIB = BankProfile(
         id = "adib",
         displayName = "Abu Dhabi Islamic Bank",
         senders = listOf("ADIB", "ADIBAlerts", "com.adib.mobile"),
+        // ADIB's covered card fees: profit rate 3.75% a month (Cashback Visa), late payment
+        // ("donation commitment to charity") AED 100
+        cardCosts = CardCosts(monthlyRatePercent = 3.75, lateFee = 100.0),
     )
     val CBD = BankProfile(
         id = "cbd",
@@ -214,7 +220,8 @@ object UaeBanks {
     val TABBY = BankProfile(
         id = "tabby",
         displayName = "Tabby",
-        senders = listOf("tabby", "Tabby", "ai.tabby.android"),
+        // BNKSMS: a shared sender some of its texts come from
+        senders = listOf("tabby", "Tabby", "ai.tabby.android", "BNKSMS"),
         // Only Tabby Cash moves money in the account. Pay-later orders, reminders and requests
         // to confirm aren't (the instalments show up on the card that pays them).
         patternsOnly = true,
@@ -297,9 +304,11 @@ class BankMessageRouter(
         if (normalized.isEmpty()) return null
         val candidates = banks.filter { it.id in enabledBankIds } +
             listOfNotNull(UaeBanks.OTHER.takeIf { it.id in enabledBankIds })
-        // exact match first, then prefix (e.g. "ADCB" vs "ADCBAlerts")
+        // a sender you gave a bank yourself, then an exact match, then a prefix ("ADCB" of "ADCBAlerts")
         return candidates.firstOrNull { bank ->
-            bank.allSenders(extraSenders).any { it == normalized }
+            extraSenders[bank.id].orEmpty().any { it.normalizeSender() == normalized }
+        } ?: candidates.firstOrNull { bank ->
+            bank.senders.any { it.normalizeSender() == normalized }
         } ?: candidates.firstOrNull { bank ->
             bank.allSenders(extraSenders).any { it.length >= 3 && normalized.startsWith(it) }
         }

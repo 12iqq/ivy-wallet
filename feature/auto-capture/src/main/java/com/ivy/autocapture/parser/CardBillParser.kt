@@ -6,7 +6,7 @@ import java.time.LocalDate
 @Suppress("DataClassTypedIDs")
 data class CardBill(
     val bankId: String,
-    /** Last 4 digits of the card, when the text names them. */
+    /** Last digits of the card, when the text names them. */
     val last4: String?,
     val currency: String,
     val totalDue: Double,
@@ -29,7 +29,7 @@ internal object StatementWordings {
     val total = listOf(
         // ADCB: "Total due to avoid fin. charges: AED1,234.56"; "Total amount due AED 1,234.56"
         """total\s+(?:amount\s+)?due""",
-        // Emirates Islamic: "Amount to be paid to avoid charges: AED 548.52"
+        // Emirates Islamic: "Amount to be paid to avoid charges: AED 640.25"
         """amount\s+to\s+be\s+paid""",
     )
 
@@ -51,16 +51,16 @@ internal object StatementWordings {
         """due\s+(?:date|by|on)\b\s*(?:is\s+)?""",
     )
 
-    /** The card's last 4 digits: "Cr.Card XXX1234", "Credit Card ending 5678", "Card XX9012". */
+    /** The card's last digits: "Cr.Card XXX1234", "Credit Card ending 5678", "Card XX9012", "card ending *234". */
     val last4 = listOf(
-        """card\b\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?[X*•]*\s?(\d{4})\b""",
+        """card\b\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?[X*•]*\s?(\d{4}|(?<=[X*•])\d{3})\b""",
     )
 }
 
 /**
  * Reads a credit card's statement text, from any bank, with [StatementWordings]. Needs the total
  * due and the due date. Some banks name the card by its first digits instead ("Card Starting:
- * 549742"); then the card is the bank's only credit card (see CardBillPlanner).
+ * 512345"); then the card is the bank's only credit card (see CardBillPlanner).
  */
 @Suppress("MagicNumber", "ReturnCount")
 object CardBillParser {
