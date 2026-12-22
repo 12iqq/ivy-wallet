@@ -2,6 +2,7 @@ package com.ivy.data.model
 
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /**
  * Date maths for credit card statement cycles.
@@ -35,9 +36,14 @@ object CreditCardCycle {
         return lastClosing.plusDays(1)
     }
 
-    /** Whole days from [today] to the next payment due date, or null if no due day is set. */
-    fun daysUntilDue(today: LocalDate, details: CreditCardDetails?): Int? {
-        val dueDay = details?.paymentDueDay ?: return null
-        return ChronoUnit.DAYS.between(today, nextDayOfMonth(today, dueDay)).toInt()
+    /**
+     * When the statement after the one due on [dueDate] is due: on [dueDay] again, about a month
+     * later. A bank may set one a day or two off its usual day, so it's the closest one.
+     */
+    fun nextDueDate(dueDate: LocalDate, dueDay: Int): LocalDate {
+        val monthLater = dueDate.plusMonths(1)
+        return listOf(-1L, 0L, 1L)
+            .map { dayInMonth(monthLater.withDayOfMonth(1).plusMonths(it), dueDay) }
+            .minBy { abs(ChronoUnit.DAYS.between(it, monthLater)) }
     }
 }

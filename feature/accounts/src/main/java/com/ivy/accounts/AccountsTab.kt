@@ -271,7 +271,7 @@ private fun AccountCard(
                 balance = accountData.balance,
                 currency = currency,
                 details = account.creditCard,
-                statement = accountData.cardStatement,
+                dues = accountData.cardDues,
             )
             if (compactModeEnabled) {
                 Spacer(Modifier.height(12.dp))
@@ -454,7 +454,7 @@ private fun PreviewAccountsTabCompactModeDisabled(theme: Theme = Theme.LIGHT) {
                     balanceBaseCurrency = null,
                     monthlyExpenses = 920.0,
                     monthlyIncome = 3045.0,
-                    cardStatement = null
+                    cardDues = null
                 ),
                 AccountData(
                     account = acc2,
@@ -462,7 +462,7 @@ private fun PreviewAccountsTabCompactModeDisabled(theme: Theme = Theme.LIGHT) {
                     balanceBaseCurrency = null,
                     monthlyExpenses = 1350.50,
                     monthlyIncome = 8000.48,
-                    cardStatement = null
+                    cardDues = null
                 ),
                 AccountData(
                     account = acc3,
@@ -470,7 +470,7 @@ private fun PreviewAccountsTabCompactModeDisabled(theme: Theme = Theme.LIGHT) {
                     balanceBaseCurrency = 1979.64,
                     monthlyExpenses = 750.0,
                     monthlyIncome = 1000.30,
-                    cardStatement = null
+                    cardDues = null
                 ),
                 AccountData(
                     account = acc4,
@@ -478,7 +478,7 @@ private fun PreviewAccountsTabCompactModeDisabled(theme: Theme = Theme.LIGHT) {
                     balanceBaseCurrency = null,
                     monthlyExpenses = 340.0,
                     monthlyIncome = 400.0,
-                    cardStatement = null
+                    cardDues = null
                 ),
             ),
             totalBalanceWithExcluded = "25.54",
@@ -545,7 +545,7 @@ private fun PreviewAccountsTabCompactModeEnabled(theme: Theme = Theme.LIGHT) {
                     balanceBaseCurrency = null,
                     monthlyExpenses = 920.0,
                     monthlyIncome = 3045.0,
-                    cardStatement = null
+                    cardDues = null
                 ),
                 AccountData(
                     account = acc2,
@@ -553,7 +553,7 @@ private fun PreviewAccountsTabCompactModeEnabled(theme: Theme = Theme.LIGHT) {
                     balanceBaseCurrency = null,
                     monthlyExpenses = 1350.50,
                     monthlyIncome = 8000.48,
-                    cardStatement = null
+                    cardDues = null
                 ),
                 AccountData(
                     account = acc3,
@@ -561,7 +561,7 @@ private fun PreviewAccountsTabCompactModeEnabled(theme: Theme = Theme.LIGHT) {
                     balanceBaseCurrency = 1979.64,
                     monthlyExpenses = 750.0,
                     monthlyIncome = 1000.30,
-                    cardStatement = null
+                    cardDues = null
                 ),
                 AccountData(
                     account = acc4,
@@ -569,7 +569,7 @@ private fun PreviewAccountsTabCompactModeEnabled(theme: Theme = Theme.LIGHT) {
                     balanceBaseCurrency = null,
                     monthlyExpenses = 340.0,
                     monthlyIncome = 400.0,
-                    cardStatement = null
+                    cardDues = null
                 ),
             ),
             totalBalanceWithExcluded = "25.54",

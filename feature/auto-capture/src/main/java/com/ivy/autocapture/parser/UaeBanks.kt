@@ -1,5 +1,7 @@
 package com.ivy.autocapture.parser
 
+import com.ivy.data.model.CardCosts
+
 /**
  * Banks & cards known to the auto-capture. Add new ones here.
  *
@@ -178,7 +180,7 @@ object UaeBanks {
         id = "adib",
         displayName = "Abu Dhabi Islamic Bank",
         senders = listOf("ADIB", "ADIBAlerts", "com.adib.mobile"),
-        // ADIB's covered card fees: profit rate 3.75% a month (Cashback Visa), late payment
+        // ADIB's covered card key facts statement: profit rate 3.75% a month (Cashback Visa), late payment
         // ("donation commitment to charity") AED 100
         cardCosts = CardCosts(monthlyRatePercent = 3.75, lateFee = 100.0),
     )

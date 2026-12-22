@@ -26,7 +26,6 @@ import com.ivy.ui.R
 import com.ivy.wallet.android.notification.IvyNotificationChannel
 import com.ivy.wallet.android.notification.NotificationService
 import com.ivy.wallet.domain.action.account.AccountsAct
-import com.ivy.wallet.domain.action.account.CalcAccBalanceAct
 import com.ivy.wallet.domain.action.budget.BudgetsAct
 import com.ivy.wallet.domain.action.exchange.ExchangeAct
 import com.ivy.wallet.domain.action.settings.BaseCurrencyAct
@@ -54,7 +53,6 @@ class DailyAssistant @Inject constructor(
     private val store: AssistantSettingsStore,
     private val accountRepository: AccountRepository,
     private val cardStatements: CardStatements,
-    private val calcAccBalanceAct: CalcAccBalanceAct,
     private val accountsAct: AccountsAct,
     private val budgetsAct: BudgetsAct,
     private val historyTrnsAct: HistoryTrnsAct,
@@ -124,12 +122,9 @@ class DailyAssistant @Inject constructor(
         accountRepository.findAll()
             .filter { it.isCreditCard }
             .forEach { account ->
-                val balance = calcAccBalanceAct(CalcAccBalanceAct.Input(account = account)).balance
-                val owed = -balance.toDouble()
-                val statement = cardStatements.of(account.id.value, today)
                 val reminder = ReminderRules.cardReminder(
                     accountId = account.id.value.toString(),
-                    due = ReminderRules.cardDue(owed, account.creditCard, statement, today),
+                    due = cardStatements.of(account.id.value, account.creditCard).toPay,
                     today = today,
                     daysBefore = settings.reminderDaysBefore,
                     sentKeys = store.current().sentKeys,

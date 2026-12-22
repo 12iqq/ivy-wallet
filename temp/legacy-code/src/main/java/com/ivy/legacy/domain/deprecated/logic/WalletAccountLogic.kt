@@ -6,6 +6,7 @@ import com.ivy.base.legacy.Transaction
 import com.ivy.base.model.TransactionType
 import com.ivy.base.time.TimeProvider
 import com.ivy.data.model.AccountId
+import com.ivy.data.model.CardMovement
 import com.ivy.data.model.Expense
 import com.ivy.data.model.Income
 import com.ivy.data.repository.CurrencyRepository
@@ -38,7 +39,7 @@ class WalletAccountLogic @Inject constructor(
         actualBalance: Double? = null,
         newBalance: Double,
 
-        adjustTransactionTitle: String = "Adjust balance",
+        adjustTransactionTitle: String = CardMovement.ADJUSTMENT_TITLE,
 
         isFiat: Boolean? = null,
         trnIsSyncedFlag: Boolean = false, // TODO: Remove this once Bank Integration trn sync is properly implemented

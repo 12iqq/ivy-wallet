@@ -33,11 +33,28 @@ class CreditCardCycleTest {
     }
 
     @Test
-    fun `days until due`() {
-        val details = CreditCardDetails(creditLimit = null, statementDay = 1, paymentDueDay = 26)
-        CreditCardCycle.daysUntilDue(LocalDate.of(2026, 10, 23), details) shouldBe 3
-        CreditCardCycle.daysUntilDue(LocalDate.of(2026, 10, 26), details) shouldBe 0
-        CreditCardCycle.daysUntilDue(LocalDate.of(2026, 10, 27), details) shouldBe 30
-        CreditCardCycle.daysUntilDue(LocalDate.of(2026, 10, 27), null) shouldBe null
+    fun `the next day of the month is today or later`() {
+        CreditCardCycle.nextDayOfMonth(LocalDate.of(2026, 10, 6), 25) shouldBe LocalDate.of(2026, 10, 25)
+        CreditCardCycle.nextDayOfMonth(LocalDate.of(2026, 10, 25), 25) shouldBe LocalDate.of(2026, 10, 25)
+        CreditCardCycle.nextDayOfMonth(LocalDate.of(2026, 10, 26), 25) shouldBe LocalDate.of(2026, 11, 25)
+        CreditCardCycle.nextDayOfMonth(LocalDate.of(2026, 12, 28), 5) shouldBe LocalDate.of(2027, 1, 5)
+    }
+
+    @Test
+    fun `day 31 clamps to short months`() {
+        CreditCardCycle.nextDayOfMonth(LocalDate.of(2026, 2, 10), 31) shouldBe LocalDate.of(2026, 2, 28)
+        CreditCardCycle.nextDayOfMonth(LocalDate.of(2026, 3, 31), 31) shouldBe LocalDate.of(2026, 3, 31)
+        CreditCardCycle.nextDayOfMonth(LocalDate.of(2026, 4, 1), 31) shouldBe LocalDate.of(2026, 4, 30)
+    }
+
+    @Test
+    fun `the next due date is a month later, on the due day`() {
+        CreditCardCycle.nextDueDate(LocalDate.of(2026, 12, 25), 25) shouldBe LocalDate.of(2027, 1, 25)
+        CreditCardCycle.nextDueDate(LocalDate.of(2027, 1, 30), 30) shouldBe LocalDate.of(2027, 2, 28)
+        CreditCardCycle.nextDueDate(LocalDate.of(2027, 2, 28), 30) shouldBe LocalDate.of(2027, 3, 30)
+        // the bank moved it off its usual day
+        CreditCardCycle.nextDueDate(LocalDate.of(2026, 12, 23), 25) shouldBe LocalDate.of(2027, 1, 25)
+        CreditCardCycle.nextDueDate(LocalDate.of(2026, 12, 30), 1) shouldBe LocalDate.of(2027, 2, 1)
+        CreditCardCycle.nextDueDate(LocalDate.of(2027, 1, 2), 31) shouldBe LocalDate.of(2027, 1, 31)
     }
 }

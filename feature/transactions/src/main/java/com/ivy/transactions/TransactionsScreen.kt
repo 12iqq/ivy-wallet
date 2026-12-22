@@ -39,6 +39,7 @@ import com.ivy.base.legacy.Transaction
 import com.ivy.base.legacy.TransactionHistoryItem
 import com.ivy.base.legacy.stringRes
 import com.ivy.base.model.TransactionType
+import com.ivy.data.model.CardDues
 import com.ivy.data.model.Category
 import com.ivy.design.api.LocalTimeConverter
 import com.ivy.design.api.LocalTimeFormatter
@@ -54,6 +55,7 @@ import com.ivy.legacy.data.model.Month
 import com.ivy.legacy.data.model.TimePeriod
 import com.ivy.legacy.datamodel.Account
 import com.ivy.legacy.ivyWalletCtx
+import com.ivy.legacy.ui.component.CardDuesNote
 import com.ivy.legacy.ui.component.IncomeExpensesCards
 import com.ivy.legacy.ui.component.ItemStatisticToolbar
 import com.ivy.legacy.ui.component.transaction.transactions
@@ -130,6 +132,7 @@ fun BoxWithConstraintsScope.TransactionsScreen(screen: TransactionsScreen) {
 
         balance = uiState.balance,
         balanceBaseCurrency = uiState.balanceBaseCurrency,
+        cardDues = uiState.cardDues,
         income = uiState.income,
         expenses = uiState.expenses,
 
@@ -243,6 +246,7 @@ private fun BoxWithConstraintsScope.UI(
     deleteModal1Visible: Boolean,
     onDeleteModal1Visible: (Boolean) -> Unit,
 
+    cardDues: CardDues? = null,
     initWithTransactions: Boolean = false,
     treatTransfersAsIncomeExpense: Boolean = false,
     upcomingExpanded: Boolean = true,
@@ -317,6 +321,7 @@ private fun BoxWithConstraintsScope.UI(
                     category = category,
                     balance = balance,
                     balanceBaseCurrency = balanceBaseCurrency,
+                    cardDues = cardDues,
                     treatTransfersAsIncomeExpense = treatTransfersAsIncomeExpense,
 
                     onDelete = {
@@ -595,6 +600,7 @@ private fun Header(
     category: Category?,
     balance: Double,
     balanceBaseCurrency: Double?,
+    cardDues: CardDues?,
     income: Double,
     expenses: Double,
     onEdit: () -> Unit,
@@ -678,6 +684,14 @@ private fun Header(
         }
 
         Spacer(Modifier.height(20.dp))
+
+        if (cardDues != null) {
+            CardDuesNote(
+                dues = cardDues,
+                currency = currency,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            )
+        }
 
         val nav = navigation()
         IncomeExpensesCards(

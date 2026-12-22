@@ -3,6 +3,7 @@ package com.ivy.transactions
 import androidx.compose.runtime.Immutable
 import com.ivy.base.legacy.Transaction
 import com.ivy.base.legacy.TransactionHistoryItem
+import com.ivy.data.model.CardDues
 import com.ivy.data.model.Category
 import com.ivy.legacy.data.model.TimePeriod
 import com.ivy.legacy.datamodel.Account
@@ -20,6 +21,8 @@ data class TransactionsState(
     val category: Category?,
     val balance: Double,
     val balanceBaseCurrency: Double?,
+    /** For a credit card: what's owed on it, and by when. */
+    val cardDues: CardDues?,
     val income: Double,
     val expenses: Double,
     val initWithTransactions: Boolean,
