@@ -63,7 +63,7 @@ class AccountDataAct @Inject constructor(
             balanceBaseCurrency = balanceBaseCurrency?.toDouble(),
             monthlyIncome = incomeExpensePair.income.toDouble(),
             monthlyExpenses = incomeExpensePair.expense.toDouble(),
-            cardStatement = if (acc.isCreditCard) cardStatements.of(acc.id.value) else null,
+            cardDues = if (acc.isCreditCard) cardStatements.of(acc.id.value, acc.creditCard) else null,
         )
     } then {
         it.toImmutableList()

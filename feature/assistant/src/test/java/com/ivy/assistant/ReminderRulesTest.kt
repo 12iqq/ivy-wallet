@@ -2,8 +2,8 @@ package com.ivy.assistant
 
 import com.ivy.assistant.data.BackupFrequency
 import com.ivy.assistant.data.ReminderRules
+import com.ivy.data.model.CardDues
 import com.ivy.data.model.CardStatement
-import com.ivy.data.model.CreditCardDetails
 import io.kotest.matchers.shouldBe
 import org.junit.Test
 import java.time.Instant
@@ -12,24 +12,23 @@ import java.time.temporal.ChronoUnit
 
 class ReminderRulesTest {
 
-    private val card = CreditCardDetails(creditLimit = 10_000.0, statementDay = 1, paymentDueDay = 26)
+    private val october = LocalDate.of(2026, 10, 26)
 
     private fun reminder(
         today: LocalDate,
-        owed: Double = 500.0,
+        due: CardStatement.Due? = CardStatement.Due(left = 500.0, dueDate = october, terms = null),
         sent: Set<String> = emptySet(),
-        statement: CardStatement? = null,
     ) = ReminderRules.cardReminder(
         accountId = "acc",
-        due = ReminderRules.cardDue(owed, card, statement, today),
+        due = due,
         today = today,
         daysBefore = 3,
         sentKeys = sent,
     )
 
     @Test
-    fun `no reminder when nothing is owed`() {
-        reminder(LocalDate.of(2026, 10, 25), owed = 0.0) shouldBe null
+    fun `no reminder when nothing is due`() {
+        reminder(LocalDate.of(2026, 10, 25), due = null) shouldBe null
     }
 
     @Test
@@ -48,26 +47,35 @@ class ReminderRulesTest {
     fun `each window fires once even if the job runs every day`() {
         val first = reminder(LocalDate.of(2026, 10, 23))!!
         reminder(LocalDate.of(2026, 10, 24), sent = setOf(first.key)) shouldBe null
+        // the next month's gets its own
+        val next = CardStatement.Due(left = 500.0, dueDate = october.plusMonths(1), terms = null)
+        reminder(LocalDate.of(2026, 11, 23), next, sent = setOf(first.key))?.daysLeft shouldBe 3
     }
 
     @Test
     fun `no reminder once the statement is paid, though new purchases are owed`() {
-        val paid = CardStatement.Paid(LocalDate.of(2026, 10, 26))
+        val nextOne = CardStatement.Due(left = 1_400.00, dueDate = october.plusMonths(1), terms = null)
+        val dues = CardDues(CardStatement.Paid(october), nextOne)
 
-        reminder(LocalDate.of(2026, 10, 25), owed = 1_400.00, statement = paid) shouldBe null
+        reminder(LocalDate.of(2026, 10, 25), dues.toPay) shouldBe null
+        reminder(LocalDate.of(2026, 11, 25), dues.toPay)?.daysLeft shouldBe 1
     }
 
     @Test
     fun `reminds of what's left of the statement, by its due date`() {
-        val statement = CardStatement.Due(left = 640.25, dueDate = LocalDate.of(2026, 11, 25), terms = null)
+        val dueDate = LocalDate.of(2026, 11, 25)
+        val dues = CardDues(
+            statement = CardStatement.Due(left = 640.25, dueDate = dueDate, terms = null),
+            next = CardStatement.Due(left = 1_400.00, dueDate = dueDate.plusMonths(1), terms = null),
+        )
 
-        val reminder = reminder(LocalDate.of(2026, 11, 24), owed = 2_040.25, statement = statement)!!
+        val reminder = reminder(LocalDate.of(2026, 11, 24), dues.toPay)!!
 
         reminder.amount shouldBe 640.25
         reminder.daysLeft shouldBe 1
-        reminder.dueDate shouldBe LocalDate.of(2026, 11, 25)
-        // past its due date it's overdue under Upcoming, with no more reminders
-        reminder(LocalDate.of(2026, 11, 26), statement = statement) shouldBe null
+        reminder.dueDate shouldBe dueDate
+        // past its due date it's overdue on the card, with no more reminders
+        reminder(LocalDate.of(2026, 11, 26), dues.toPay) shouldBe null
     }
 
     @Test

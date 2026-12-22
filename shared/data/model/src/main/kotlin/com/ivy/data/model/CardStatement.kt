@@ -14,6 +14,14 @@ data class PlannedCardPayment(
     val terms: CardBillTerms?,
 )
 
+/** What a bank's cards cost when a statement isn't paid, from its published key facts. */
+data class CardCosts(
+    /** Interest (an Islamic card's profit) a month, in percent. */
+    val monthlyRatePercent: Double,
+    /** For not paying even the minimum by the due date, VAT included. */
+    val lateFee: Double,
+)
+
 /**
  * What a card's statement says beside the amount, with the card's rate: enough to estimate what
  * missing the payment would cost (see [MissedPayment]).
@@ -27,56 +35,63 @@ data class CardBillTerms(
     val monthlyRatePercent: Double?,
 )
 
-/** Where a credit card's statement stands, from the payments planned into the card (see [of]). */
+/** Where a credit card's statement stands: the bank's own (see [planned]), or worked out by [CardDues]. */
 @Immutable
 sealed interface CardStatement {
+    val dueDate: LocalDate
+
     /** [left] of the statement is still to be paid by [dueDate] (which may have passed). */
-    data class Due(val left: Double, val dueDate: LocalDate, val terms: CardBillTerms?) : CardStatement
+    data class Due(
+        val left: Double,
+        override val dueDate: LocalDate,
+        val terms: CardBillTerms?,
+    ) : CardStatement
 
     /** The statement due on [dueDate] is paid: what's spent since goes on the next one. */
-    data class Paid(val dueDate: LocalDate) : CardStatement
+    data class Paid(override val dueDate: LocalDate) : CardStatement
 
     companion object {
         /**
-         * The earliest payment still to make, else the latest one paid for a due date that
-         * hasn't passed. Null when there's neither: then the card's due day is all there is.
+         * From the payments planned into the card: the earliest one still to make, else the latest
+         * one paid for a statement due on [paidSince] or later. Null when there's neither.
          */
-        fun of(payments: List<PlannedCardPayment>, today: LocalDate): CardStatement? =
+        fun planned(payments: List<PlannedCardPayment>, paidSince: LocalDate): CardStatement? =
             payments.filter { !it.paid && it.left > 0.0 }
                 .minByOrNull { it.dueDate }
                 ?.let { Due(it.left, it.dueDate, it.terms) }
-                ?: payments.filter { it.paid && !it.dueDate.isBefore(today) }
+                ?: payments.filter { it.paid && !it.dueDate.isBefore(paidSince) }
                     .maxByOrNull { it.dueDate }
                     ?.let { Paid(it.dueDate) }
     }
 }
 
-/** About what missing a [CardStatement.Due] would add, from its [CardBillTerms]. */
-object MissedPayment {
-    private const val PERCENT = 100.0
-    private const val TOLERANCE = 0.005
+/** About what missing a [CardStatement.Due] would add, from its [CardBillTerms]: an estimate. */
+@Immutable
+data class MissedPayment(
+    /** Null when the minimum is paid, or the fee isn't known. */
+    val lateFee: Double?,
+    /** A month's, on what's left: banks charge it from each purchase's date. Null when not known. */
+    val interest: Double?,
+) {
+    val total: Double get() = (lateFee ?: 0.0) + (interest ?: 0.0)
 
-    /**
-     * If nothing more is paid: the late fee unless the minimum is paid, and a month's interest on
-     * what's left, which banks charge from each purchase's date when a statement isn't paid in
-     * full. Null when neither is known.
-     */
-    fun ifNotPaid(due: CardStatement.Due): Double? {
-        val fee = due.terms?.lateFee?.takeUnless { minimumPaid(due) }
-        val interest = interest(due)
-        return if (fee == null && interest == null) null else (fee ?: 0.0) + (interest ?: 0.0)
-    }
+    companion object {
+        private const val PERCENT = 100.0
+        private const val TOLERANCE = 0.005
 
-    /** With only the minimum paid: a month's interest. Null once the minimum is paid. */
-    fun ifMinimumPaid(due: CardStatement.Due): Double? =
-        interest(due)?.takeIf { due.terms?.minimum != null && !minimumPaid(due) }
+        /** If nothing more is paid. Null when neither the fee nor the rate is known. */
+        fun of(due: CardStatement.Due): MissedPayment? {
+            val terms = due.terms ?: return null
+            val missed = MissedPayment(
+                lateFee = terms.lateFee?.takeUnless { minimumPaid(due.left, terms) },
+                interest = terms.monthlyRatePercent?.let { due.left * it / PERCENT },
+            )
+            return missed.takeIf { it.lateFee != null || it.interest != null }
+        }
 
-    private fun interest(due: CardStatement.Due): Double? =
-        due.terms?.monthlyRatePercent?.let { due.left * it / PERCENT }
-
-    private fun minimumPaid(due: CardStatement.Due): Boolean {
-        val paid = due.terms?.let { it.total - due.left } ?: 0.0
-        val minimum = due.terms?.minimum ?: return paid > TOLERANCE
-        return paid > minimum - TOLERANCE
+        private fun minimumPaid(left: Double, terms: CardBillTerms): Boolean {
+            val paid = terms.total - left
+            return if (terms.minimum != null) paid > terms.minimum - TOLERANCE else paid > TOLERANCE
+        }
     }
 }

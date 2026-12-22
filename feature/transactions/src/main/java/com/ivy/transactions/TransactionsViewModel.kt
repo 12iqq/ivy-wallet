@@ -17,6 +17,7 @@ import com.ivy.base.time.TimeProvider
 import com.ivy.data.db.dao.read.AccountDao
 import com.ivy.data.db.dao.write.WritePlannedPaymentRuleDao
 import com.ivy.data.model.AccountId
+import com.ivy.data.model.CardDues
 import com.ivy.data.model.Category
 import com.ivy.data.model.CategoryId
 import com.ivy.data.model.primitive.ColorInt
@@ -28,6 +29,7 @@ import com.ivy.data.repository.TagRepository
 import com.ivy.data.repository.TransactionRepository
 import com.ivy.data.repository.mapper.TransactionMapper
 import com.ivy.design.l0_system.RedLight
+import com.ivy.domain.cards.CardStatements
 import com.ivy.domain.features.Features
 import com.ivy.frp.then
 import com.ivy.legacy.IvyWalletCtx
@@ -90,6 +92,7 @@ class TransactionsViewModel @Inject constructor(
     private val calcAccIncomeExpenseAct: CalcAccIncomeExpenseAct,
     private val calcTrnsIncomeExpenseAct: LegacyCalcTrnsIncomeExpenseAct,
     private val exchangeAct: ExchangeAct,
+    private val cardStatements: CardStatements,
     private val transactionRepository: TransactionRepository,
     private val plannedPaymentRuleWriter: WritePlannedPaymentRuleDao,
     private val transactionMapper: TransactionMapper,
@@ -106,6 +109,7 @@ class TransactionsViewModel @Inject constructor(
     private val currency = mutableStateOf("")
     private val balance = mutableDoubleStateOf(0.0)
     private val balanceBaseCurrency = mutableStateOf<Double?>(null)
+    private val cardDues = mutableStateOf<CardDues?>(null)
     private val income = mutableDoubleStateOf(0.0)
     private val expenses = mutableDoubleStateOf(0.0)
 
@@ -147,6 +151,7 @@ class TransactionsViewModel @Inject constructor(
             category = getCategory(),
             balance = getBalance(),
             balanceBaseCurrency = getBalanceBaseCurrency(),
+            cardDues = getCardDues(),
             income = getIncome(),
             expenses = getExpenses(),
             initWithTransactions = getInitWithTransactions(),
@@ -216,6 +221,11 @@ class TransactionsViewModel @Inject constructor(
     @Composable
     private fun getBalanceBaseCurrency(): Double? {
         return balanceBaseCurrency.value
+    }
+
+    @Composable
+    private fun getCardDues(): CardDues? {
+        return cardDues.value
     }
 
     @Composable
@@ -364,6 +374,12 @@ class TransactionsViewModel @Inject constructor(
                     amount = balanceValue.toBigDecimal()
                 )
             ).orNull()?.toDouble()
+        }
+
+        cardDues.value = if (account.isCreditCard) {
+            ioThread { cardStatements.of(accountId, account.creditCard) }
+        } else {
+            null
         }
 
         val includeTransfersInCalc =
@@ -671,6 +687,7 @@ class TransactionsViewModel @Inject constructor(
     private fun reset() {
         account.value = null
         category.value = null
+        cardDues.value = null
     }
 
     private fun setUpcomingExpanded(expanded: Boolean) {

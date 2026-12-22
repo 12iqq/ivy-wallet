@@ -1,5 +1,7 @@
 package com.ivy.autocapture.parser
 
+import com.ivy.data.model.CardCosts
+
 /**
  * Turns bank SMS / notification text into transactions.
  *
@@ -48,17 +50,6 @@ data class MessagePattern(
     val isTransfer: Boolean = false,
 )
 
-/**
- * What a bank's credit cards cost when a statement isn't paid in full, from its published key
- * facts: an estimate for the card's note, see CardBillTerms.
- */
-data class CardCosts(
-    /** Interest (an Islamic card's profit) a month, in percent. */
-    val monthlyRatePercent: Double,
-    /** For not paying even the minimum by the due date, VAT included. */
-    val lateFee: Double,
-)
-
 @Suppress("DataClassDefaultValues", "DataClassTypedIDs")
 data class BankProfile(
     val id: String,
@@ -71,7 +62,7 @@ data class BankProfile(
     val defaultCurrency: String = "AED",
     /** Only [patterns] are transactions: anything else from this sender is not. */
     val patternsOnly: Boolean = false,
-    /** Its credit cards' rate and late fee, when known. */
+    /** What a missed payment costs on its credit cards, when known. */
     val cardCosts: CardCosts? = null,
 )
 

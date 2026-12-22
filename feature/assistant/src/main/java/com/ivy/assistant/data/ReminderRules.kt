@@ -1,8 +1,7 @@
 package com.ivy.assistant.data
 
+import com.ivy.data.model.CardDues
 import com.ivy.data.model.CardStatement
-import com.ivy.data.model.CreditCardCycle
-import com.ivy.data.model.CreditCardDetails
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -10,12 +9,6 @@ import java.time.temporal.ChronoUnit
 
 /** When a reminder should fire. Pure functions so they're easy to test. */
 object ReminderRules {
-
-    /** What a card reminder is about: [amount] to pay by [dueDate]. */
-    data class CardDue(
-        val amount: Double,
-        val dueDate: LocalDate,
-    )
 
     @Suppress("DataClassTypedIDs")
     data class CardReminder(
@@ -39,35 +32,19 @@ object ReminderRules {
     )
 
     /**
-     * What's due on a card: what's left of its [statement] when a payment into it is planned,
-     * nothing once the statement is paid (what's spent since goes on the next one), else
-     * everything [owed] by the card's due day.
-     */
-    fun cardDue(
-        owed: Double,
-        details: CreditCardDetails?,
-        statement: CardStatement?,
-        today: LocalDate,
-    ): CardDue? = when (statement) {
-        is CardStatement.Paid -> null
-        is CardStatement.Due -> CardDue(statement.left, statement.dueDate)
-        null -> details?.paymentDueDay?.let { CardDue(owed, CreditCardCycle.nextDayOfMonth(today, it)) }
-    }
-
-    /**
-     * A card reminder fires once in each window before the [due] date:
+     * A card reminder fires once in each window before the card's next payment ([CardDues.toPay]) is [due]:
      * "a few days before" (2..[daysBefore]), "tomorrow" and "today".
      * Windows (not exact days) make it robust when the daily job runs late.
      */
     @Suppress("ReturnCount")
     fun cardReminder(
         accountId: String,
-        due: CardDue?,
+        due: CardStatement.Due?,
         today: LocalDate,
         daysBefore: Int,
         sentKeys: Set<String>,
     ): CardReminder? {
-        if (due == null || due.amount <= 0.0) return null
+        if (due == null) return null
         val daysLeft = ChronoUnit.DAYS.between(today, due.dueDate).toInt()
         val window = when {
             daysLeft < 0 -> return null
@@ -77,7 +54,7 @@ object ReminderRules {
             else -> return null
         }
         val key = "card:${due.dueDate}:$accountId:$window"
-        return if (key in sentKeys) null else CardReminder(key, due.dueDate, daysLeft, due.amount)
+        return if (key in sentKeys) null else CardReminder(key, due.dueDate, daysLeft, due.left)
     }
 
     fun budgetAlert(
