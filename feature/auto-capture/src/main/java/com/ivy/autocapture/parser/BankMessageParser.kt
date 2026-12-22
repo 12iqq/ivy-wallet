@@ -23,7 +23,7 @@ data class ParsedMessage(
     val amount: Double,
     val currency: String,
     val merchant: String?,
-    /** Last 4 digits of the card or account the message refers to. */
+    /** Last digits of the card or account the message refers to: 4, or the 3 some banks show. */
     val last4: String?,
     /** true = credit card, false = debit card / account, null = unknown. */
     val isCreditCard: Boolean?,
@@ -121,7 +121,8 @@ object GenericMessageParser {
 
     private val debitPhrases = listOf(
         "purchase", "purchased", "spent", "used for", "used at", "was used", "paid",
-        "debited", "drawn from", "withdrawn", "withdrawal", "transaction of", "trxn", "txn of", "trx of",
+        "debited", "drawn from", "withdrawn", "withdrawal", "transaction of", "trxn", "txn of", "txn. of",
+        "trx of", "trx. of",
         "charged", "payment to", "transfer to", "transferred to", "sent to", "pos ",
         "atm", "bill payment", "direct debit",
         // "payment of ... received" is handled as a credit before these are checked
@@ -147,8 +148,10 @@ object GenericMessageParser {
         "savings",
     )
 
+    // "card ending 1234", "XXXX1234"; ADIB hides all but 3 digits: "card ending *234"
     private val last4Regex = Regex(
-        """(?:(?:[Xx*•]{2,}[ -]?)|(?:ending\s*(?:with|in|no\.?)?\s*[:\-]?\s*)|(?:card\s*(?:no\.?|number)?\s*[:\-]?\s*[Xx*•]*))(\d{4})\b""",
+        """(?:(?:[Xx*•]{2,}[ -]?)|(?:ending\s*(?:with|in|no\.?)?\s*[:\-]?\s*[Xx*•]*)|""" +
+            """(?:card\s*(?:no\.?|number)?\s*[:\-]?\s*[Xx*•]*))(\d{4}|(?<=[Xx*•])\d{3})\b""",
         RegexOption.IGNORE_CASE
     )
 

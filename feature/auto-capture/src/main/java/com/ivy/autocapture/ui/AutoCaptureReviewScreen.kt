@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -203,6 +204,11 @@ private fun CapturedCard(
     val captured = item.captured
     var showRaw by remember(captured.id) { mutableStateOf(false) }
     var title by remember(captured.id) { mutableStateOf(TextFieldValue(item.title.orEmpty())) }
+    // until you type your own, the name follows the account and the category you pick
+    var titleTyped by remember(captured.id) { mutableStateOf(false) }
+    LaunchedEffect(item.title) {
+        if (!titleTyped) title = TextFieldValue(item.title.orEmpty())
+    }
     var note by remember(captured.id) { mutableStateOf(TextFieldValue(item.note.orEmpty())) }
 
     Column(
@@ -266,8 +272,11 @@ private fun CapturedCard(
                 }
             ),
         ) {
+            if (it.text != title.text) {
+                titleTyped = true
+                onTitleChange(it.text)
+            }
             title = it
-            onTitleChange(it.text)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -322,21 +331,7 @@ private fun CapturedCard(
             style = UI.typo.c.style(color = UI.colors.gray, fontWeight = FontWeight.Bold)
         )
 
-        if (item.possibleDuplicate) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = stringResource(R.string.possible_duplicate),
-                style = UI.typo.c.style(color = Orange, fontWeight = FontWeight.Bold)
-            )
-        }
-
-        if (item.missingRate) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = stringResource(R.string.missing_exchange_rate, captured.currency),
-                style = UI.typo.c.style(color = Red, fontWeight = FontWeight.Bold)
-            )
-        }
+        ReviewNotes(item)
 
         if (showRaw) {
             Spacer(Modifier.height(10.dp))
@@ -367,6 +362,34 @@ private fun CapturedCard(
             ) { onAdd() }
         }
     }
+}
+
+/** What adding it does besides, or why to look twice. */
+@Composable
+private fun ReviewNotes(item: ReviewItem) {
+    Column {
+        item.linksCardTo?.let { account ->
+            ReviewNote(
+                text = stringResource(R.string.card_will_be_linked, item.captured.last4.orEmpty(), account.name),
+                color = UI.colors.gray,
+            )
+        }
+        if (item.possibleDuplicate) {
+            ReviewNote(text = stringResource(R.string.possible_duplicate), color = Orange)
+        }
+        if (item.missingRate) {
+            ReviewNote(text = stringResource(R.string.missing_exchange_rate, item.captured.currency), color = Red)
+        }
+    }
+}
+
+@Composable
+private fun ReviewNote(text: String, color: Color) {
+    Text(
+        modifier = Modifier.padding(top = 10.dp),
+        text = text,
+        style = UI.typo.c.style(color = color, fontWeight = FontWeight.Bold)
+    )
 }
 
 @Composable

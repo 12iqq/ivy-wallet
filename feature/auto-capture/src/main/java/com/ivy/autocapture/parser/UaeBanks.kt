@@ -171,10 +171,16 @@ object UaeBanks {
         displayName = "Sharjah Islamic Bank",
         senders = listOf("SIB", "SIBank", "SharjahIsl"),
     )
+
+    // "Trx. of AED45.00 on your card ending *234 at PALM GRILL, UAE is Approved. Avl. card bal is 4955.00.
+    // Trx Date: 14/01/27 13:05": the general reader handles it, by the 3 digits it shows of the card
     val ADIB = BankProfile(
         id = "adib",
         displayName = "Abu Dhabi Islamic Bank",
         senders = listOf("ADIB", "ADIBAlerts", "com.adib.mobile"),
+        // ADIB's covered card fees: profit rate 3.75% a month (Cashback Visa), late payment
+        // ("donation commitment to charity") AED 100
+        cardCosts = CardCosts(monthlyRatePercent = 3.75, lateFee = 100.0),
     )
     val CBD = BankProfile(
         id = "cbd",
@@ -214,7 +220,8 @@ object UaeBanks {
     val TABBY = BankProfile(
         id = "tabby",
         displayName = "Tabby",
-        senders = listOf("tabby", "Tabby", "ai.tabby.android"),
+        // BNKSMS: a shared sender some of its texts come from
+        senders = listOf("tabby", "Tabby", "ai.tabby.android", "BNKSMS"),
         // Only Tabby Cash moves money in the account. Pay-later orders, reminders and requests
         // to confirm aren't (the instalments show up on the card that pays them).
         patternsOnly = true,
@@ -297,9 +304,11 @@ class BankMessageRouter(
         if (normalized.isEmpty()) return null
         val candidates = banks.filter { it.id in enabledBankIds } +
             listOfNotNull(UaeBanks.OTHER.takeIf { it.id in enabledBankIds })
-        // exact match first, then prefix (e.g. "ADCB" vs "ADCBAlerts")
+        // a sender you gave a bank yourself, then an exact match, then a prefix ("ADCB" of "ADCBAlerts")
         return candidates.firstOrNull { bank ->
-            bank.allSenders(extraSenders).any { it == normalized }
+            extraSenders[bank.id].orEmpty().any { it.normalizeSender() == normalized }
+        } ?: candidates.firstOrNull { bank ->
+            bank.senders.any { it.normalizeSender() == normalized }
         } ?: candidates.firstOrNull { bank ->
             bank.allSenders(extraSenders).any { it.length >= 3 && normalized.startsWith(it) }
         }

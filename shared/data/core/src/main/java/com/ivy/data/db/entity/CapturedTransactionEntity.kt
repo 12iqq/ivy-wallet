@@ -33,7 +33,7 @@ data class CapturedTransactionEntity(
     val receivedAt: Instant,
     /** Suggested account (from the card/account mapping); for a TRANSFER, where the money left */
     val accountId: UUID?,
-    /** Suggested category (learned from previous transactions) */
+    /** The category you picked while it waits (what Ivy suggests isn't kept), then the one it was added with */
     val categoryId: UUID?,
     /** PENDING, ADDED or DISMISSED */
     val status: String,

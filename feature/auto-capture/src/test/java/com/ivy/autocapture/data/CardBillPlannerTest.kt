@@ -144,6 +144,89 @@ class CardBillPlannerTest {
         pending().single().toAccountId shouldBe card.id
     }
 
+    private val second = AccountEntity(
+        name = "Second card",
+        color = 0,
+        currency = "AED",
+        orderNum = 3.0,
+        accountType = AccountEntity.TYPE_CREDIT_CARD,
+    )
+
+    // like Emirates Islamic's: it names neither of the two cards by its last digits
+    private val unnamed = bill.copy(bankId = "eib", last4 = null, totalDue = 690.0)
+
+    private suspend fun setUpTwoCards(vararg links: CardLink) {
+        setUp()
+        accounts.save(second)
+        captureConfig = AutoCaptureConfig(links = links.toList())
+    }
+
+    private val bothByTheirDigits = arrayOf(
+        CardLink("eib", "1111", card.id.toString()),
+        CardLink("eib", "2222", second.id.toString()),
+    )
+
+    private suspend fun spend(on: AccountEntity, amount: Double) = transactions.save(
+        TransactionEntity(
+            accountId = on.id,
+            type = TransactionType.EXPENSE,
+            amount = amount,
+            dateTime = alertAt.minusSeconds(86_400),
+        )
+    )
+
+    private suspend fun plannedFor(on: AccountEntity): List<Double> =
+        transactions.findAllTransfersToAccount(on.id).filter { it.dateTime == null }.map { it.amount }
+
+    @Test
+    fun `of two cards, a statement that doesn't say which is for the one that owes that much`() = runTest {
+        setUpTwoCards(*bothByTheirDigits)
+        spend(on = card, amount = 300.0)
+        // the statement and the app can differ a little
+        spend(on = second, amount = 700.0)
+
+        planner.plan(unnamed, alertAt, today)
+
+        plannedFor(second) shouldBe listOf(690.0)
+        plannedFor(card) shouldBe emptyList()
+    }
+
+    @Test
+    fun `or for the one that's due that day`() = runTest {
+        setUpTwoCards(*bothByTheirDigits)
+        accounts.save(card.copy(paymentDueDay = 5))
+        accounts.save(second.copy(paymentDueDay = unnamed.dueDate.dayOfMonth))
+
+        planner.plan(unnamed, alertAt, today)
+
+        plannedFor(second) shouldBe listOf(690.0)
+    }
+
+    @Test
+    fun `or for the one linked to everything else, and else it isn't planned`() = runTest {
+        setUpTwoCards(*bothByTheirDigits)
+        planner.plan(unnamed, alertAt, today)
+        plannedFor(card) + plannedFor(second) shouldBe emptyList()
+
+        captureConfig = captureConfig.copy(links = captureConfig.links + CardLink("eib", null, card.id.toString()))
+        planner.plan(unnamed, alertAt, today)
+
+        plannedFor(card) shouldBe listOf(690.0)
+        plannedFor(second) shouldBe emptyList()
+    }
+
+    @Test
+    fun `a payment that doesn't say which card is for the one with that much to pay`() = runTest {
+        setUpTwoCards(*bothByTheirDigits)
+        val cards = listOf(card.id.toString(), second.id.toString())
+        spend(on = second, amount = 700.0)
+        planner.plan(unnamed, alertAt, today)
+
+        planner.cardPaid(cards, 690.0) shouldBe second.id.toString()
+        // paid in part, or for the card without a statement: that could be either
+        planner.cardPaid(cards, 200.0) shouldBe null
+    }
+
     @Test
     fun `a planned bill keeps what missing it would cost`() = runTest {
         setUp()

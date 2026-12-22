@@ -7,11 +7,11 @@ class MerchantNamesTest {
 
     @Test
     fun `shops of a chain share a distinctive first word`() {
-        val terhab = MerchantNames.key("EMARAT 1234 AL WAHA, SHARJAH")!!
-        val atrium = MerchantNames.key("Emarat - Lakeside C-Stor, Dubai")!!
+        val waha = MerchantNames.key("EMARAT 1234 AL WAHA, SHARJAH")!!
+        val lakeside = MerchantNames.key("Emarat - Lakeside C-Stor, Dubai")!!
 
-        MerchantNames.sameChain(terhab, atrium) shouldBe true
-        MerchantNames.sameShop(terhab, atrium) shouldBe false
+        MerchantNames.sameChain(waha, lakeside) shouldBe true
+        MerchantNames.sameShop(waha, lakeside) shouldBe false
         // unrelated shops that only start alike
         val post = MerchantNames.key("EMIRATES POST")!!
         val transport = MerchantNames.key("EMIRATES TRANSPORT")!!
@@ -44,8 +44,26 @@ class MerchantNamesTest {
         MerchantNames.key("TAP*Keeta") shouldBe "keeta"
         MerchantNames.key("MYF*KEETA") shouldBe "keeta"
         MerchantNames.key("WL *STEAM PURCHASE") shouldBe "steam purchase"
+        MerchantNames.key("Paymob**PALM GRILL") shouldBe "palm grill"
+        // paid in the bank's own app
+        MerchantNames.key("MOBN-ETISALAT-1.23456789") shouldBe "etisalat"
         // a short name ending in * is the shop itself
         MerchantNames.key("TABB*") shouldBe "tabb"
+    }
+
+    @Test
+    fun `key keeps initials`() {
+        MerchantNames.key("H&M MARINA") shouldBe "hm marina"
+        MerchantNames.key("H & M") shouldBe "hm"
+    }
+
+    @Test
+    fun `the account a bill is for`() {
+        MerchantNames.accountNumber("MOBN-ETISALAT-1.23456789") shouldBe "23456789"
+        MerchantNames.accountNumber("ETISALAT-***654321") shouldBe "654321"
+        // a branch, not an account
+        MerchantNames.accountNumber("ENOC 1023") shouldBe null
+        MerchantNames.accountNumber(null) shouldBe null
     }
 
     @Test
@@ -59,13 +77,13 @@ class MerchantNamesTest {
 
     @Test
     fun `your own title names the shop`() {
-        MerchantNames.titleMatch("Oryx", MerchantNames.key("ORYX CENTER LLC")!!) shouldBe 5
+        MerchantNames.titleMatch("Oryx", MerchantNames.key("ORYX CENTER LLC")!!) shouldBe 4
         (MerchantNames.titleMatch("Seaspice", MerchantNames.key("SEA SPICE RESTAURANT")!!) > 0) shouldBe true
         MerchantNames.titleMatch("Keeta", MerchantNames.key("TAP*Keeta")!!) shouldBe 5
         val amazonNow = MerchantNames.key("AMAZON NOW,DUBAI")!!
         val amazonNowScore = MerchantNames.titleMatch("Amazon Now", amazonNow)
         (amazonNowScore > MerchantNames.titleMatch("Amazon", amazonNow)) shouldBe true
-        MerchantNames.titleMatch("City Center", MerchantNames.key("HILL FARMS HPMKT LLC")!!) shouldBe 0
+        MerchantNames.titleMatch("Hill Center", MerchantNames.key("HILL FARMS HPMKT LLC")!!) shouldBe 0
         MerchantNames.titleMatch("Dad", MerchantNames.key("DADA STORE")!!) shouldBe 0
     }
 
@@ -89,6 +107,14 @@ class MerchantNamesTest {
     fun `tidy drops the payment processor`() {
         MerchantNames.tidy("TAP*Keeta") shouldBe "Keeta"
         MerchantNames.tidy("MYF*KEETA") shouldBe "Keeta"
+        MerchantNames.tidy("Paymob**PALM GRILL") shouldBe "Palm Grill"
+    }
+
+    @Test
+    fun `tidy drops the till's code and the account a bill is for`() {
+        MerchantNames.tidy("D123-PALM GRILL") shouldBe "Palm Grill"
+        MerchantNames.tidy("MOBN-ETISALAT-1.23456789") shouldBe "Etisalat"
+        MerchantNames.tidy("ETISALAT-***654321") shouldBe "Etisalat"
     }
 
     @Test

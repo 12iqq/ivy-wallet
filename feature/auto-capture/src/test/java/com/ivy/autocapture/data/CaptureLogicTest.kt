@@ -58,6 +58,96 @@ class CaptureLogicTest {
     }
 
     @Test
+    fun `a text that shows three digits finds the card, and the other way round`() {
+        CaptureLogic.linkedAccountId(links, "adcb", "234") shouldBe "adcb-card"
+        CaptureLogic.linkedAccountId(links, "dib", "999") shouldBe "dib-savings"
+        CaptureLogic.linkedAccountId(listOf(CardLink("adib", "234", "adib-card")), "adib", "1234") shouldBe "adib-card"
+        // two digits could be any card
+        CaptureLogic.sameCard("34", "1234") shouldBe false
+        CaptureLogic.sameCard("1234", "5678") shouldBe false
+    }
+
+    @Test
+    fun `cards that end alike are asked about, unless the text shows enough digits`() {
+        val twoCards = listOf(CardLink("adib", "1234", "main"), CardLink("adib", "7234", "other"))
+
+        CaptureLogic.linkedAccountId(twoCards, "adib", "234") shouldBe null
+        CaptureLogic.linkedAccountId(twoCards, "adib", "7234") shouldBe "other"
+        // not even with a link for everything else: it's one of the two
+        CaptureLogic.linkedAccountId(twoCards + CardLink("adib", null, "main"), "adib", "234") shouldBe null
+    }
+
+    @Test
+    fun `a supplementary card goes to the main card's account`() {
+        val family = listOf(CardLink("adib", "1234", "adib-card"), CardLink("adib", "5678", "adib-card"))
+
+        CaptureLogic.linkedAccountId(family, "adib", "5678") shouldBe "adib-card"
+        // both are the same account, so a text without digits is clear too
+        CaptureLogic.linkedAccountId(family, "adib", null) shouldBe "adib-card"
+        CaptureLogic.linkedCardId(family, "adib", null, setOf("adib-card")) shouldBe "adib-card"
+    }
+
+    @Test
+    fun `of several cards, a text without digits is for the one with everything else`() {
+        val cards = listOf("eib-one", "eib-two")
+        val twoCards = listOf(CardLink("eib", "1111", "eib-one"), CardLink("eib", null, "eib-two"))
+
+        CaptureLogic.creditCardsAt(twoCards, "eib", cards.toSet()) shouldBe cards
+        CaptureLogic.otherCard(twoCards, "eib", cards) shouldBe "eib-two"
+        CaptureLogic.otherCard(listOf(CardLink("eib", "1111", "eib-one")), "eib", cards) shouldBe null
+        // that link is for a current account, not a card
+        CaptureLogic.otherCard(listOf(CardLink("eib", null, "eib-current")), "eib", cards) shouldBe null
+    }
+
+    @Test
+    fun `Google Wallet doesn't name the bank, so cards that end alike at two banks are asked about`() {
+        CaptureLogic.linkedAccountIdByLast4(links, "1234") shouldBe "adcb-card"
+        CaptureLogic.linkedAccountIdByLast4(links + CardLink("adib", "234", "adib-card"), "1234") shouldBe "adcb-card"
+        CaptureLogic.linkedAccountIdByLast4(links + CardLink("adib", "1234", "adib-card"), "1234") shouldBe null
+        CaptureLogic.linkedAccountIdByLast4(links, "7777") shouldBe null
+        CaptureLogic.linkedAccountIdByLast4(links, null) shouldBe null
+    }
+
+    private val accounts = links.map { it.accountId }.toSet() + "adib-card"
+
+    @Test
+    fun `a card you chose an account for is remembered`() {
+        val config = AutoCaptureConfig(links = links)
+
+        CaptureLogic.withCard(config, "adib", "234", "adib-card", accounts).links shouldBe
+            links + CardLink("adib", "234", "adib-card")
+        // out of a bank's "everything else"
+        CaptureLogic.withCard(config, "dib", "8888", "dib-savings", accounts).links shouldBe
+            links + CardLink("dib", "8888", "dib-savings")
+    }
+
+    @Test
+    fun `a card that's linked, or a text without digits, changes nothing`() {
+        val config = AutoCaptureConfig(links = links)
+
+        CaptureLogic.withCard(config, "adcb", "234", "dib-main", accounts) shouldBe config
+        CaptureLogic.withCard(config, "adib", null, "adib-card", accounts) shouldBe config
+    }
+
+    @Test
+    fun `a card linked to an account that's gone is linked again`() {
+        val config = AutoCaptureConfig(links = links + CardLink("adib", "1234", "deleted"))
+
+        CaptureLogic.withCard(config, "adib", "1234", "adib-card", accounts).links shouldBe
+            links + CardLink("adib", "1234", "adib-card")
+    }
+
+    @Test
+    fun `a card known from Google Wallet belongs to the bank its account is linked to`() {
+        val config = AutoCaptureConfig(links = links + CardLink("adib", "1234", "adib-card"))
+
+        CaptureLogic.withCard(config, "google_wallet", "5678", "adib-card", accounts).links.last() shouldBe
+            CardLink("adib", "5678", "adib-card")
+        // an account no bank is linked to: which bank it is isn't known
+        CaptureLogic.withCard(config, "google_wallet", "5678", "cash", accounts + "cash") shouldBe config
+    }
+
+    @Test
     fun `different card of a bank without catch-all is not guessed`() {
         CaptureLogic.linkedAccountId(links, "adcb", "4321") shouldBe null
     }

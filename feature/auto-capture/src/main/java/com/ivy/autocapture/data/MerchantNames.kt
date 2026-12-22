@@ -9,6 +9,7 @@ object MerchantNames {
     private const val KeyWords = 3
     private const val MaxUpperCaseWord = 3
     private const val MinSpacedTitle = 5
+    private const val MinBrand = 2
 
     /** Where the shop is or what kind of company it is - not which shop it is. */
     private val noise = setOf(
@@ -17,33 +18,58 @@ object MerchantNames {
     )
     private val abuDhabi = Regex("""(?i)\babu\s*dhabi\b""")
 
-    private const val MinBrand = 4
-
     /** First words that unrelated shops share, so they don't make a chain. */
     private val commonFirstWords = setOf(
-        "city", "grand", "royal", "golden", "super", "mini", "emirates", "union", "gulf", "arabian",
-        "international", "national", "global", "united", "star", "best", "first", "modern", "smart",
-        "prime", "mega", "hyper", "cafe", "cafeteria", "restaurant", "bakery", "pharmacy",
-        "supermarket", "market", "mart", "trading", "general", "services", "center", "centre", "shop",
-        "store", "bait", "beit",
+        "al", "el", "la", "le", "the", "new", "my", "mr", "dr", "st", "abu", "umm", "bin", "bab", "dar", "qasr", "burj",
+        "noor", "city", "grand", "royal", "golden", "super", "mini", "emirates", "union", "gulf", "arabian",
+        "international", "national", "global", "united", "star", "best", "first", "modern", "smart", "digital",
+        "prime", "mega", "hyper", "happy", "dream", "fresh", "home", "house", "tea", "coffee", "pizza", "burger",
+        "cafe", "cafeteria", "restaurant", "bakery", "pharmacy", "supermarket", "market", "mart", "trading",
+        "general", "services", "center", "centre", "shop", "store", "bait", "beit",
     )
 
-    /** "TAP*Keeta", "MYF*KEETA", "WL *STEAM PURCHASE": a payment processor's prefix before the shop. */
-    private val processorPrefix = Regex("""^[A-Za-z]{1,4}\s?\*\s*(?=\S)""")
+    /**
+     * What comes before the shop: a payment processor ("TAP*Keeta", "WL *STEAM PURCHASE",
+     * "Paymob**PALM GRILL"), or the bank's app when you pay a bill in it ("MOBN-ETISALAT-1.23456789").
+     */
+    private val prefix = Regex(
+        """(?i)^(?:(?:[A-Z]{1,4}|paymob|paypal|ziina|nomod|geidea|sumup|stripe)\s?\*+\s*|MOBN\s?-\s*)(?=\S)"""
+    )
+
+    /** "H&M", "M & S": the letters are the name. */
+    private val initials = Regex("""\b([A-Za-z])\s?&\s?([A-Za-z])\b""")
+    private val notLetters = Regex("[^a-z]+")
+
+    /** Numbers this long are an account, not a branch. */
+    private val account = Regex("""\d{6,}""")
+
+    /** "PALM GRILL" in "D123-PALM GRILL": the till's code in front. */
+    private val codeInFront = Regex("""^[A-Za-z]?\d{2,}\s*-\s*(?=[A-Za-z]{2})""")
+
+    /** "ETISALAT" in "ETISALAT-1.23456789" or "ETISALAT-***456789": the account the bill is for. */
+    private val accountBehind = Regex("""(?<=[A-Za-z])\s*-\s*[^\s-]*\d{4,}$""")
 
     /**
      * Identifies the shop: "SNOWFLAKE ICE CREAM CO LLC" and "Snowflake Ice Cream - Dubai"
      * both give "snowflake ice cream". null when there's nothing to recognise it by.
      */
     fun key(merchant: String?): String? = merchant.orEmpty()
-        .replace(processorPrefix, "")
+        .replace(prefix, "")
         .replace(abuDhabi, " ")
+        .replace(initials, "$1$2")
         .lowercase()
-        .split(Regex("[^a-z]+"))
+        .split(notLetters)
         .filter { it.length > 1 && it !in noise }
         .take(KeyWords)
         .joinToString(" ")
         .takeIf { it.isNotEmpty() }
+
+    /**
+     * The account a bill is for, when the bank's text names it ("SEWA No.-1234567890"): the bills
+     * of two homes, or of two phones, have the same shop but not the same account.
+     */
+    fun accountNumber(merchant: String?): String? =
+        account.findAll(merchant.orEmpty()).map { it.value }.maxByOrNull { it.length }
 
     /**
      * Whether two [key]s are the same shop: equal, or one cut shorter ("emarat lakeside" and
@@ -69,16 +95,16 @@ object MerchantNames {
      * "Oryx" names ORYX CENTER LLC, "Seaspice" names SEA SPICE RESTAURANT, and for
      * AMAZON NOW "Amazon Now" beats "Amazon".
      */
-    fun titleMatch(title: String, merchantKey: String): Int {
-        val titleKey = key(title) ?: return 0
+    fun titleMatch(title: String, merchantKey: String): Int = key(title)?.let { keyMatch(it, merchantKey) } ?: 0
+
+    /** [titleMatch] for a title's [key]. */
+    fun keyMatch(titleKey: String, merchantKey: String): Int {
+        if (merchantKey == titleKey || merchantKey.startsWith("$titleKey ")) return titleKey.length
+        // written with different spacing ("Seaspice" / "SEA SPICE")
         val titleLetters = titleKey.filter { it.isLetter() }
-        val merchantLetters = merchantKey.filter { it.isLetter() }
-        return when {
-            merchantKey == titleKey || merchantKey.startsWith("$titleKey ") -> titleKey.length
-            // written with different spacing ("Seaspice" / "SEA SPICE")
-            titleLetters.length >= MinSpacedTitle && merchantLetters.startsWith(titleLetters) -> titleLetters.length
-            else -> 0
-        }
+        val spaced = titleLetters.length >= MinSpacedTitle &&
+            merchantKey.filter { it.isLetter() }.startsWith(titleLetters)
+        return if (spaced) titleLetters.length else 0
     }
 
     /**
@@ -87,12 +113,12 @@ object MerchantNames {
      * capitals is kept as the bank wrote it.
      */
     fun tidy(merchant: String): String {
-        val words = merchant.replace(processorPrefix, "").replace(abuDhabi, " ")
+        val words = merchant.replace(prefix, "").replace(codeInFront, "").replace(abuDhabi, " ")
             .split(Regex("""[\s,]+"""))
             .filter { it.isNotEmpty() }
             .toMutableList()
         while (words.size > 1 && words.last().isTrailingNoise()) words.removeAt(words.lastIndex)
-        val name = words.joinToString(" ").trim('-', '.', ' ')
+        val name = words.joinToString(" ").replace(accountBehind, "").trim('-', '.', ' ')
         if (name.isEmpty()) return merchant.trim()
         return when {
             name.any { it.isLowerCase() } -> name

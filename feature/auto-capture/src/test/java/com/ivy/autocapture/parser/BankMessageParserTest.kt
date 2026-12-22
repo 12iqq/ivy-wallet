@@ -351,6 +351,39 @@ class BankMessageParserTest {
     }
 
     @Test
+    fun `ADIB covered card purchase shows three digits of the card`() {
+        val result = parse(
+            "ADIB",
+            "Trx. of AED45.00 on your card ending *234 at PALM GRILL, UAE is Approved. " +
+                "Avl. card bal is 4955.00. Trx Date: 14/01/27 13:05"
+        )!!
+
+        result.bankId shouldBe "adib"
+        result.direction shouldBe Direction.Debit
+        result.amount shouldBe 45.0
+        result.currency shouldBe "AED"
+        result.merchant shouldBe "PALM GRILL"
+        result.last4 shouldBe "234"
+
+        // a bill paid in the bank's app, with the account it's for
+        parse(
+            "ADIB",
+            "Trx. of AED250.00 on your card ending *234 at MOBN-ETISALAT-1.23456789, UAE is Approved. " +
+                "Avl. card bal is 4705.00. Trx Date: 14/01/27 13:06"
+        )!!.merchant shouldBe "MOBN-ETISALAT-1.23456789"
+    }
+
+    @Test
+    fun `ADIB declined purchase and service texts are ignored`() {
+        listOf(
+            "Trx. of AED45.00 on your card ending *234 at PALM GRILL, UAE is Declined due to insufficient balance.",
+            "Dear Customer, Your ADIB Digital Covered Card application one-time password (OTP) is 123456 " +
+                "Please DO NOT share your OTP with anyone.",
+            "Dear Customer, congratulations. Your ADIB covered card is issued and will be sent to you via courier.",
+        ).forEach { parse("ADIB", it) shouldBe null }
+    }
+
+    @Test
     fun `ENBD purchase with currency after amount`() {
         val result = parse(
             "EmiratesNBD",
@@ -447,6 +480,12 @@ class BankMessageParserTest {
         router.bankFor("adib", allBanks)?.id shouldBe "adib"
         router.bankFor("DIB-SMS", allBanks)?.id shouldBe "dib"
         router.bankFor("EI SMS", allBanks)?.id shouldBe "eib"
+        router.bankFor("BNKSMS", allBanks)?.id shouldBe "tabby"
+    }
+
+    @Test
+    fun `a sender you added to a bank comes before the built-in ones`() {
+        router.bankFor("BNKSMS", allBanks, mapOf("fab" to listOf("BNKSMS")))?.id shouldBe "fab"
     }
 
     @Test

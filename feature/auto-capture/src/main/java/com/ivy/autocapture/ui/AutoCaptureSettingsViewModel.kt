@@ -12,10 +12,10 @@ import com.ivy.autocapture.data.AutoCaptureConfig
 import com.ivy.autocapture.data.AutoCaptureMode
 import com.ivy.autocapture.data.AutoCaptureSettingsStore
 import com.ivy.autocapture.data.BackgroundCapture
+import com.ivy.autocapture.data.CapturePreview
 import com.ivy.autocapture.data.CaptureProcessor
 import com.ivy.autocapture.data.CardLink
 import com.ivy.autocapture.data.SmsCheck
-import com.ivy.autocapture.parser.ParsedMessage
 import com.ivy.autocapture.sms.SmsInboxScanner
 import com.ivy.data.db.dao.write.CapturedTransactionDao
 import com.ivy.legacy.datamodel.Account
@@ -40,7 +40,7 @@ data class AutoCaptureSettingsState(
 )
 
 @Immutable
-data class TestResult(val parsed: ParsedMessage?)
+data class TestResult(val preview: CapturePreview?)
 
 @Suppress("DataClassTypedIDs")
 sealed interface AutoCaptureSettingsEvent {
@@ -157,6 +157,8 @@ class AutoCaptureSettingsViewModel @Inject constructor(
                             } + link
                         )
                     }
+                    // the transactions already waiting for review get their account too
+                    viewModelScope.launch { processor.onCardsLinked() }
                 }
             }
 
@@ -169,7 +171,7 @@ class AutoCaptureSettingsViewModel @Inject constructor(
                 config.copy(extraSenders = config.extraSenders + (event.bankId to senders))
             }
 
-            is AutoCaptureSettingsEvent.Test -> {
+            is AutoCaptureSettingsEvent.Test -> viewModelScope.launch {
                 testResult = TestResult(processor.preview(event.sender, event.body))
             }
 

@@ -6,7 +6,7 @@ import java.time.LocalDate
 @Suppress("DataClassTypedIDs")
 data class CardBill(
     val bankId: String,
-    /** Last 4 digits of the card, when the text names them. */
+    /** Last digits of the card, when the text names them. */
     val last4: String?,
     val currency: String,
     val totalDue: Double,
@@ -51,9 +51,9 @@ internal object StatementWordings {
         """due\s+(?:date|by|on)\b\s*(?:is\s+)?""",
     )
 
-    /** The card's last 4 digits: "Cr.Card XXX1234", "Credit Card ending 5678", "Card XX9012". */
+    /** The card's last digits: "Cr.Card XXX1234", "Credit Card ending 5678", "Card XX9012", "card ending *234". */
     val last4 = listOf(
-        """card\b\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?[X*•]*\s?(\d{4})\b""",
+        """card\b\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?[X*•]*\s?(\d{4}|(?<=[X*•])\d{3})\b""",
     )
 }
 

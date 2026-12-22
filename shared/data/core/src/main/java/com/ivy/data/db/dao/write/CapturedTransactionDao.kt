@@ -48,14 +48,21 @@ interface CapturedTransactionDao {
     @Query("UPDATE captured_transactions SET status = :status WHERE id = :id AND status = 'PENDING'")
     suspend fun claimPending(id: UUID, status: String): Int
 
+    /** The account of an item waiting for review, unless it was handled meanwhile. */
+    @Query("UPDATE captured_transactions SET accountId = :accountId WHERE id = :id AND status = 'PENDING'")
+    suspend fun updatePendingAccount(id: UUID, accountId: UUID)
+
     @Query("UPDATE captured_transactions SET status = :status, transactionId = :transactionId WHERE id = :id")
     suspend fun updateStatus(id: UUID, status: String, transactionId: UUID?)
 
-    /** Same purchase reported twice (e.g. bank SMS + Google Wallet notification). */
+    /**
+     * Same purchase reported twice (e.g. bank SMS + Google Wallet notification). One of them can
+     * show fewer digits of the card ("*234" and "1234").
+     */
     @Query(
         "SELECT COUNT(*) FROM captured_transactions " +
             "WHERE source = :source AND amount = :amount AND currency = :currency " +
-            "AND (:last4 IS NULL OR last4 IS NULL OR last4 = :last4) " +
+            "AND (:last4 IS NULL OR last4 IS NULL OR last4 LIKE '%' || :last4 OR :last4 LIKE '%' || last4) " +
             "AND receivedAt BETWEEN :from AND :to"
     )
     @Suppress("LongParameterList")
